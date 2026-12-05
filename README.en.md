@@ -2,7 +2,7 @@
 
 English | **[中文](./README.md)**
 
-![Thunderbird](https://img.shields.io/badge/Thunderbird-128%2B-%230F8FF?logo=thunderbird&logoColor=white)
+![Thunderbird](https://img.shields.io/badge/Thunderbird-128%2B-%230F8FFF?logo=thunderbird&logoColor=white)
 ![Version](https://img.shields.io/badge/version-0.0.2-indigo)
 ![License](https://img.shields.io/badge/license-MIT-green)
 
@@ -36,7 +36,7 @@ git push github main v0.0.2   # GitHub Release automatically + mirrored to CNB R
 
 ## Compatibility
 
-Thunderbird 128+. Uses an Experiment API (`api/AccountManager/` — essentially `account.name = newName`); fine for personal use, ATN publishing would require source review.
+Thunderbird 128+. Uses an Experiment API (`api/AccountManager/` — essentially `account.incomingServer.prettyName = newName`); fine for personal use, ATN publishing would require source review.
 
 ## License
 

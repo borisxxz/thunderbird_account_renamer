@@ -2,7 +2,7 @@
 
 **[English](./README.en.md)** | 中文
 
-![Thunderbird](https://img.shields.io/badge/Thunderbird-128%2B-%230F8FF?logo=thunderbird&logoColor=white)
+![Thunderbird](https://img.shields.io/badge/Thunderbird-128%2B-%230F8FFF?logo=thunderbird&logoColor=white)
 ![Version](https://img.shields.io/badge/version-0.0.2-indigo)
 ![License](https://img.shields.io/badge/license-MIT-green)
 
@@ -40,7 +40,7 @@ git push github main v0.0.2   # GitHub 自动出 Release + 镜像同步 CNB 自�
 
 ## 兼容性
 
-Thunderbird 128+。使用了 Experiment API（`api/AccountManager/`，核心一行 `account.name = 新名`），自用无限制；若上架 ATN 需提交源码审核。
+Thunderbird 128+。使用了 Experiment API（`api/AccountManager/`，核心一行 `account.incomingServer.prettyName = 新名`），自用无限制；若上架 ATN 需提交源码审核。
 
 ## License
 

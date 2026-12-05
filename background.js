@@ -9,7 +9,6 @@ const MESSAGES = {
     notifyCopied: "Copied: {address}",
     notifyNoAddress: "This account has no email address.",
     notifyNoSelection: "Select an account in the folder pane first.",
-    notifyRenamed: "Renamed to \"{name}\".",
   },
   "zh-CN": {
     menuRenameAccount: "重命名账户（F2）",
@@ -18,7 +17,6 @@ const MESSAGES = {
     notifyCopied: "已复制：{address}",
     notifyNoAddress: "该账户没有邮箱地址。",
     notifyNoSelection: "请先在左侧文件夹面板选中一个账户。",
-    notifyRenamed: "已重命名为“{name}”。",
   }
 };
 
@@ -44,23 +42,36 @@ function notify(message) {
 
 // ---------- rename window ----------
 let renameWindowId = null;
+let renameTargetKey = null;
 
 async function openRenameWindow(kind, ref) {
+  const targetKey = `${kind}:${ref}`;
   if (renameWindowId !== null) {
-    try {
-      await messenger.windows.update(renameWindowId, { focused: true });
-      return;
-    } catch {
+    if (renameTargetKey === targetKey) {
+      try {
+        await messenger.windows.update(renameWindowId, { focused: true });
+        return;
+      } catch {
+        renameWindowId = null;
+        renameTargetKey = null;
+      }
+    } else {
+      try { await messenger.windows.remove(renameWindowId); } catch { /* already closed */ }
       renameWindowId = null;
+      renameTargetKey = null;
     }
   }
   const url = messenger.runtime.getURL(`rename.html?kind=${kind}&ref=${encodeURIComponent(ref)}`);
   const win = await messenger.windows.create({ type: "popup", url, width: 380, height: 200 });
   renameWindowId = win.id;
+  renameTargetKey = targetKey;
 }
 
 messenger.windows.onRemoved.addListener((windowId) => {
-  if (windowId === renameWindowId) renameWindowId = null;
+  if (windowId === renameWindowId) {
+    renameWindowId = null;
+    renameTargetKey = null;
+  }
 });
 
 // ---------- F2 shortcut ----------
@@ -82,23 +93,34 @@ messenger.commands.onCommand.addListener(async (command) => {
 });
 
 // ---------- context menu ----------
-function rebuildMenus() {
-  messenger.menus.removeAll();
+async function rebuildMenus() {
+  await messenger.menus.removeAll();
   messenger.menus.create({ id: "rename-account", title: t("menuRenameAccount"), contexts: ["folder_pane"] });
   messenger.menus.create({ id: "rename-folder", title: t("menuRenameFolder"), contexts: ["folder_pane"] });
   messenger.menus.create({ id: "copy-address", title: t("menuCopyAddress"), contexts: ["folder_pane"] });
 }
 
-const isRootFolder = (folder) => !folder || folder.type === "root" || folder.path === "/";
+const SYSTEM_FOLDER_TYPES = new Set([
+  "root", "inbox", "drafts", "sent", "trash", "templates", "archives", "junk", "outbox"
+]);
+const isProtectedFolder = (folder) => {
+  if (!folder || folder.path === "/" || folder.isRoot) return true;
+  if (folder.type && SYSTEM_FOLDER_TYPES.has(folder.type)) return true;
+  if (Array.isArray(folder.specialUse) && folder.specialUse.some(u => SYSTEM_FOLDER_TYPES.has(u))) return true;
+  return false;
+};
+const menuFolder = (info) =>
+  (info.folders && info.folders[0]) || (info.selectedFolders && info.selectedFolders[0]) || null;
 
 messenger.menus.onShown.addListener(async (info) => {
-  const folder = info.folders && info.folders[0];
-  await messenger.menus.update("rename-folder", { visible: !isRootFolder(folder) });
+  if (!info.contexts || !info.contexts.includes("folder_pane")) return;
+  const folder = menuFolder(info);
+  await messenger.menus.update("rename-folder", { visible: !isProtectedFolder(folder) });
   await messenger.menus.refresh();
 });
 
 messenger.menus.onClicked.addListener(async (info) => {
-  const folder = (info.folders && info.folders[0]) || (info.selectedFolders && info.selectedFolders[0]);
+  const folder = menuFolder(info);
   if (!folder) return;
 
   if (info.menuItemId === "rename-account") {
@@ -106,7 +128,7 @@ messenger.menus.onClicked.addListener(async (info) => {
     return;
   }
   if (info.menuItemId === "rename-folder") {
-    if (!isRootFolder(folder)) await openRenameWindow("folder", folder.id);
+    if (!isProtectedFolder(folder)) await openRenameWindow("folder", folder.id);
     return;
   }
   if (info.menuItemId === "copy-address") {

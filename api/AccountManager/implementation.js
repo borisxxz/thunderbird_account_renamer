@@ -22,11 +22,14 @@ var AccountManager = class extends ExtensionCommon.ExtensionAPI {
             throw new ExtensionError("Account name must not be empty.");
           }
           const MailServices = loadMailServices();
-          const account = MailServices.accounts.getAccountById(accountId);
+          const account = MailServices.accounts.getAccount(accountId);
           if (!account) {
             throw new ExtensionError(`Account not found: ${accountId}`);
           }
-          account.name = trimmed;
+          if (!account.incomingServer) {
+            throw new ExtensionError(`Account has no incoming server: ${accountId}`);
+          }
+          account.incomingServer.prettyName = trimmed;
         },
       },
     };
