@@ -3,7 +3,7 @@
 **[English](./README.en.md)** | 中文
 
 ![Thunderbird](https://img.shields.io/badge/Thunderbird-128%2B-%230F8FFF?logo=thunderbird&logoColor=white)
-![Version](https://img.shields.io/badge/version-0.0.2-indigo)
+![Version](https://img.shields.io/badge/version-0.0.3-indigo)
 ![License](https://img.shields.io/badge/license-MIT-green)
 
 > Thunderbird 附加组件：在文件夹面板按 **F2** 快速重命名账户名称；右键重命名文件夹 / 复制邮箱地址。
@@ -32,8 +32,8 @@ Thunderbird 的扩展 API 对账户名称是**只读**的，附加组件商店�
 
 ```bash
 # 改 manifest.json 版本号 → 提交 →
-git tag v0.0.2
-git push github main v0.0.2   # GitHub 自动出 Release + 镜像同步 CNB 自动出 Release
+git tag v0.0.3
+git push github main v0.0.3   # GitHub 自动出 Release + 镜像同步 CNB 自动出 Release
 ```
 
 > 国内网络推送失败时：`git -c http.proxy=http://127.0.0.1:7897 push github main v0.0.2`

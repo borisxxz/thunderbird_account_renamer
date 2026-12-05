@@ -3,7 +3,7 @@
 English | **[中文](./README.md)**
 
 ![Thunderbird](https://img.shields.io/badge/Thunderbird-128%2B-%230F8FFF?logo=thunderbird&logoColor=white)
-![Version](https://img.shields.io/badge/version-0.0.2-indigo)
+![Version](https://img.shields.io/badge/version-0.0.3-indigo)
 ![License](https://img.shields.io/badge/license-MIT-green)
 
 > A Thunderbird add-on: press **F2** in the folder pane to rename an account's display name; right-click to rename folders or copy the account's email address.
@@ -30,8 +30,8 @@ Download the zip from [Releases](https://github.com/borisxxz/thunderbird_account
 
 ```bash
 # bump the version in manifest.json, commit, then:
-git tag v0.0.2
-git push github main v0.0.2   # GitHub Release automatically + mirrored to CNB Release
+git tag v0.0.3
+git push github main v0.0.3   # GitHub Release automatically + mirrored to CNB Release
 ```
 
 ## Compatibility

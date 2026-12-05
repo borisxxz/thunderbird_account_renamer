@@ -1,7 +1,7 @@
 {
   "manifest_version": 2,
   "name": "Account F2 Renamer",
-  "version": "0.0.2",
+  "version": "0.0.3",
   "description": "Press F2 or right-click in the folder pane to rename an account's display name, rename folders, or copy the account's email address.",
   "author": "borisxxz",
   "homepage_url": "https://github.com/borisxxz/thunderbird_account_renamer",
