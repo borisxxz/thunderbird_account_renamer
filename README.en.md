@@ -3,7 +3,7 @@
 English | **[中文](./README.md)**
 
 ![Thunderbird](https://img.shields.io/badge/Thunderbird-128%2B-%230F8FFF?logo=thunderbird&logoColor=white)
-![Version](https://img.shields.io/badge/version-0.0.3-indigo)
+![Version](https://img.shields.io/badge/version-0.0.4-indigo)
 ![License](https://img.shields.io/badge/license-MIT-green)
 
 > A Thunderbird add-on: press **F2** in the folder pane to rename an account's display name; right-click to rename folders or copy the account's email address.
@@ -22,16 +22,21 @@ Thunderbird's WebExtension API is read-only for account names, so no store add-o
 
 **Enter** saves, **Esc** cancels; rebind the key under Add-ons → Manage Extension Shortcuts.
 
-## Install
+## Install & Dual-Channel Auto-Update
 
-Download the zip from [Releases](https://github.com/borisxxz/thunderbird_account_renamer/releases) (or the [CNB mirror](https://cnb.cool/boris007/thunderbird_account_renamer)) → Thunderbird `Tools → Add-ons and Themes` → gear → **Debug Add-ons** → **Load Temporary Add-on…**
+- **CNB channel (fast in China)**: Download `account_f2_renamer-*-cnb.xpi` from [CNB Releases](https://cnb.cool/boris007/thunderbird_account_renamer/-/releases) (or GitHub Releases) → Thunderbird `Tools → Add-ons and Themes` → gear → **Install Add-on From File…**.
+- **GitHub channel**: Download `account_f2_renamer-*-github.xpi` from [GitHub Releases](https://github.com/borisxxz/thunderbird_account_renamer/releases) and install the same way.
+- **Temporary debug load**: Download `.zip` → **Debug Add-ons** → **Load Temporary Add-on…** (unloaded on restart, no auto-updates).
 
-## Release flow
+## Testing & Release
 
 ```bash
-# bump the version in manifest.json, commit, then:
-git tag v0.0.3
-git push github main v0.0.3   # GitHub Release automatically + mirrored to CNB Release
+# Run zero-dependency unit tests
+node --test test/*.test.mjs
+
+# Bump version in manifest.json, commit, then:
+git tag v0.0.4
+git push github main v0.0.4   # GitHub Release + updates-cnb.json + CNB mirror
 ```
 
 ## Compatibility

@@ -4,20 +4,31 @@ main:
     - docker:
         image: node:20
       stages:
+        - name: run tests
+          script: node --test test/*.test.mjs
         - name: package check
-          script: npx --yes web-ext@8 build
+          script: npx --yes web-ext@8 build --overwrite-dest --ignore-files "test/" "README*.md" "LICENSE" ".cnb.yml" "updates-cnb.json" ".github/"
 
 $:
   tag_push:
     - docker:
         image: node:20
       stages:
+        - name: run tests
+          script: node --test test/*.test.mjs
         - name: create release
           type: git:release
-        - name: package zip
-          script: npx --yes web-ext@8 build
-        - name: upload zip to release
+        - name: package cnb-flavored xpi & zip
+          script: |
+            sed -i 's|https://github.com/borisxxz/thunderbird_account_renamer/releases/latest/download/updates.json|https://cnb.cool/boris007/thunderbird_account_renamer/-/git/raw/main/updates-cnb.json|' manifest.json
+            npx --yes web-ext@8 build --overwrite-dest --ignore-files "test/" "README*.md" "LICENSE" ".cnb.yml" "updates-cnb.json" ".github/"
+            VER=$(node -p "require('./manifest.json').version")
+            cd web-ext-artifacts
+            cp "account_f2_renamer-${VER}.zip" "account_f2_renamer-${VER}-cnb.xpi"
+            cp "account_f2_renamer-${VER}.zip" "account_f2_renamer-${VER}-cnb.zip"
+        - name: upload release assets
           image: cnbcool/attachments:latest
           settings:
             attachments:
-              - "web-ext-artifacts/*.zip"
+              - "web-ext-artifacts/*-cnb.xpi"
+              - "web-ext-artifacts/*-cnb.zip"

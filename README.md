@@ -3,7 +3,7 @@
 **[English](./README.en.md)** | 中文
 
 ![Thunderbird](https://img.shields.io/badge/Thunderbird-128%2B-%230F8FFF?logo=thunderbird&logoColor=white)
-![Version](https://img.shields.io/badge/version-0.0.3-indigo)
+![Version](https://img.shields.io/badge/version-0.0.4-indigo)
 ![License](https://img.shields.io/badge/license-MIT-green)
 
 > Thunderbird 附加组件：在文件夹面板按 **F2** 快速重命名账户名称；右键重命名文件夹 / 复制邮箱地址。
@@ -22,18 +22,24 @@ Thunderbird 的扩展 API 对账户名称是**只读**的，附加组件商店�
 
 弹窗内 **Enter** 保存、**Esc** 取消；快捷键可在 Thunderbird 附加组件设置 → 管理快捷键 中改绑。
 
-## 安装
+## 安装与双渠道自动更新
 
-从 [Releases](https://github.com/borisxxz/thunderbird_account_renamer/releases)（或 [CNB 镜像](https://cnb.cool/boris007/thunderbird_account_renamer)）下载 zip → Thunderbird `工具 → 附加组件和主题` → 齿轮 → **调试附加组件** → **Load Temporary Add-on…**
+- **国内推荐（CNB 更新源）**：从 [CNB Releases](https://cnb.cool/boris007/thunderbird_account_renamer/-/releases)（或 GitHub Release）下载 `account_f2_renamer-*-cnb.xpi` → Thunderbird `工具 → 附加组件和主题` → 齿轮 → **从文件安装附加组件…**
+- **GitHub 更新源**：从 [GitHub Releases](https://github.com/borisxxz/thunderbird_account_renamer/releases) 下载 `account_f2_renamer-*-github.xpi` 同上安装。
+- **临时调试**：下载 `.zip` → **调试附加组件** → **Load Temporary Add-on…**（重启后失效，不参与自动更新）。
 
-> 临时加载重启后失效；F2 绑定加载后在 附加组件 → 齿轮 → 管理扩展快捷键 里确认。
+> F2 绑定加载后可在 附加组件 → 齿轮 → 管理扩展快捷键 里确认或改绑。
 
-## 发布流程
+## 测试与发布
 
 ```bash
+# 运行零依赖单元测试
+node --test test/*.test.mjs
+
 # 改 manifest.json 版本号 → 提交 →
-git tag v0.0.3
-git push github main v0.0.3   # GitHub 自动出 Release + 镜像同步 CNB 自动出 Release
+git tag v0.0.4
+git push github main v0.0.4   # GitHub 自动出双渠道 Release、更新 updates-cnb.json 并镜像同步 CNB
+git push cnb main v0.0.4      # 可选：直推 CNB 触发构建
 ```
 
 > 国内网络推送失败时：`git -c http.proxy=http://127.0.0.1:7897 push github main v0.0.2`

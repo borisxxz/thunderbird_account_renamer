@@ -1,0 +1,12 @@
+{
+  "addons": {
+    "account-f2-renamer@borisxxz.github.io": {
+      "updates": [
+        {
+          "version": "0.0.4",
+          "update_link": "https://cnb.cool/boris007/thunderbird_account_renamer/-/releases/download/v0.0.4/account_f2_renamer-0.0.4-cnb.xpi"
+        }
+      ]
+    }
+  }
+}
