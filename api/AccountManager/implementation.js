@@ -4,7 +4,9 @@
 // display names can only be changed through Thunderbird's internals.
 var AccountManager = class extends ExtensionCommon.ExtensionAPI {
   getAPI(context) {
-    const { ExtensionError } = ExtensionCommon;
+    // Only ExtensionError messages reach the extension across the process boundary.
+    const { ExtensionUtils } = ChromeUtils.importESModule("resource://gre/modules/ExtensionUtils.sys.mjs");
+    const { ExtensionError } = ExtensionUtils;
 
     function loadMailServices() {
       try {

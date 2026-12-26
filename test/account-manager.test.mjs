@@ -8,14 +8,19 @@ import { fileURLToPath } from 'node:url';
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const implSource = fs.readFileSync(path.join(root, 'api', 'AccountManager', 'implementation.js'), 'utf8');
 
+class ExtensionError extends Error {}
+
 function loadApi(accounts) {
   const ctx = {
     ExtensionCommon: {
       ExtensionAPI: class {},
-      ExtensionError: class ExtensionError extends Error {},
     },
     ChromeUtils: {
-      importESModule() {
+      importESModule(url) {
+        if (url === 'resource://gre/modules/ExtensionUtils.sys.mjs') {
+          return { ExtensionUtils: { ExtensionError } };
+        }
+        assert.equal(url, 'resource:///modules/MailServices.sys.mjs');
         return {
           MailServices: {
             accounts: {
@@ -29,6 +34,14 @@ function loadApi(accounts) {
   vm.runInNewContext(implSource, ctx);
   return new ctx.AccountManager().getAPI({}).AccountManager;
 }
+
+test('uses a Thunderbird ExtensionError so the dialog can explain a stale edit', async () => {
+  const server = { prettyName: 'New' };
+  const api = loadApi({ a: { incomingServer: server } });
+  await assert.rejects(api.renameAccount('a', 'Other', 'Old'), error =>
+    error instanceof ExtensionError && error.message === 'Account name changed. Reopen the dialog before saving.');
+  assert.equal(server.prettyName, 'New');
+});
 
 test('renameAccount trims whitespace and writes incomingServer.prettyName', async () => {
   const accounts = {

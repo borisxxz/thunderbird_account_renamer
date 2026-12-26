@@ -3,7 +3,7 @@
 **[English](./README.en.md)** | 中文
 
 ![Thunderbird](https://img.shields.io/badge/Thunderbird-128%2B-%230F8FFF?logo=thunderbird&logoColor=white)
-![Version](https://img.shields.io/badge/version-0.0.5-indigo)
+![Version](https://img.shields.io/badge/version-0.0.6-indigo)
 ![License](https://img.shields.io/badge/license-MIT-green)
 
 > Thunderbird 附加组件：在文件夹面板按 **F2** 快速重命名账户名称；右键重命名文件夹 / 复制邮箱地址。
@@ -24,13 +24,12 @@ Thunderbird 的扩展 API 对账户名称是**只读**的，附加组件商店�
 
 ## 保存保护
 
-0.0.5 版本包含以下改进。
+0.0.6 修复了保存失败时错误详情丢失的问题。若账户名称已在其他窗口中修改，插件会明确提示重新打开对话框，并保留当前输入。
 
 - 名称加载成功后才可以保存。中文输入法选词、重复按 Enter 或连点保存不会触发多次提交。
 - 保存账户名称时，通过 [Thunderbird 的 prettyName 接口](https://searchfox.org/comm-central/source/mailnews/base/src/nsMsgIncomingServer.cpp)比对原名称，写入后重新获取账户并核对新值。保存失败会保留输入。若名称已被其他窗口修改，请关闭当前窗口并重新打开。
 - 文件夹改名前也重新核对原名。文件夹操作与账户本地显示名称不同，可能同步到服务器。
-- 回读确认的是 Thunderbird 当前偏好值。实际重启后是否持久保留，仍需用独立测试配置复核。
-
+- 在 Linux 版 Thunderbird 153.9.0 ESR 的独立配置中，已验证本地账户的中文名称在重启后保留，模拟发件身份未发生变化。建议在实际使用的系统和账户类型上另做复核。
 - 连续按 F2 或使用右键菜单时，插件按顺序打开改名窗口。同一目标复用窗口，切换目标前请先保存原来的修改。
 
 ## 安装与双渠道自动更新
