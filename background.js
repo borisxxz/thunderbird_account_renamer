@@ -43,8 +43,16 @@ function notify(message) {
 // ---------- rename window ----------
 let renameWindowId = null;
 let renameTargetKey = null;
+let windowQueue = Promise.resolve();
 
-async function openRenameWindow(kind, ref) {
+function openRenameWindow(kind, ref) {
+  // F2 and the context menu may fire again before windows.create returns an ID.
+  const opening = windowQueue.then(() => focusOrCreateRenameWindow(kind, ref));
+  windowQueue = opening.catch(() => {}); // The caller receives the original error.
+  return opening;
+}
+
+async function focusOrCreateRenameWindow(kind, ref) {
   const targetKey = `${kind}:${ref}`;
   if (renameWindowId !== null) {
     if (renameTargetKey === targetKey) {

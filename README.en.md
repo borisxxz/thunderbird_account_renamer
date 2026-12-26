@@ -27,6 +27,7 @@ Thunderbird's WebExtension API is read-only for account names, so no store add-o
 These changes apply to the source tree and are not in the published 0.0.4 build.
 
 - Saving is disabled during loading and writing. Repeated clicks and Enter during IME composition do not submit another rename.
+- F2 and context-menu requests open one dialog at a time. Repeating a request focuses the existing dialog. Save your edits before switching targets.
 - The parent API compares the original name, writes the display preference and reads it back. An error keeps the edited text. If another window changed the name, reopen the dialog.
 - Folder names are checked again before renaming. Folder changes can sync to the server. An account label is local.
 - Readback verifies the current preference. Persistence after restart requires a separate Thunderbird profile test.

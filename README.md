@@ -31,6 +31,8 @@ Thunderbird 的扩展 API 对账户名称是**只读**的，附加组件商店�
 - 文件夹改名前也重新核对原名。文件夹操作与账户本地显示名称不同，可能同步到服务器。
 - 回读确认的是 Thunderbird 当前偏好值。实际重启后是否持久保留，仍需用独立测试配置复核。
 
+- 连续按 F2 或使用右键菜单时，插件按顺序打开改名窗口。同一目标复用窗口，切换目标前请先保存原来的修改。
+
 ## 安装与双渠道自动更新
 
 - **国内推荐（CNB 更新源）**：从 [CNB Releases](https://cnb.cool/boris007/thunderbird_account_renamer/-/releases)（或 GitHub Release）下载 `account_f2_renamer-*-cnb.xpi` → Thunderbird `工具 → 附加组件和主题` → 齿轮 → **从文件安装附加组件…**
