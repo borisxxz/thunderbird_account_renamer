@@ -17,6 +17,12 @@
             "name": "name",
             "type": "string",
             "description": "The new display name."
+          },
+          {
+            "name": "expectedName",
+            "type": "string",
+            "optional": true,
+            "description": "Previously displayed name. Rejects a stale edit if the account changed."
           }
         ]
       }

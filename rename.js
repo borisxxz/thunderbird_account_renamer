@@ -7,6 +7,9 @@ const STRINGS = {
     save: "Save",
     cancel: "Cancel",
     emptyError: "Name must not be empty.",
+    invalidTarget: "No valid target. Reopen the dialog.",
+    changed: "The name changed elsewhere. Reopen the dialog.",
+    unconfirmed: "Thunderbird did not confirm the new name. Verify the account and try again.",
     folderRenameError: "System folders cannot be renamed.",
   },
   "zh-CN": {
@@ -15,6 +18,9 @@ const STRINGS = {
     save: "保存",
     cancel: "取消",
     emptyError: "名称不能为空。",
+    invalidTarget: "没有可重命名的对象，请重新打开窗口。",
+    changed: "名称已在别处变更，请重新打开窗口后再改。",
+    unconfirmed: "Thunderbird 未确认新名称，请核对账户后重试。",
     folderRenameError: "系统文件夹无法重命名。",
   }
 };
@@ -34,8 +40,12 @@ document.getElementById("label").textContent = kind === "folder" ? s("folderLabe
 saveBtn.textContent = s("save");
 cancelBtn.textContent = s("cancel");
 
+let initialName;
+saveBtn.disabled = input.disabled = true;
+
 (async () => {
   try {
+    if (!ref || (kind !== "account" && kind !== "folder")) throw new Error(s("invalidTarget"));
     if (kind === "folder") {
       const folder = await messenger.folders.get(ref);
       input.value = folder.name || "";
@@ -43,42 +53,56 @@ cancelBtn.textContent = s("cancel");
       const account = await messenger.accounts.get(ref, false);
       input.value = account.name || "";
     }
+    initialName = input.value;
+    input.disabled = saveBtn.disabled = false;
+    input.focus();
+    input.select();
   } catch (error) {
-    errorEl.textContent = String(error.message || error);
+    errorEl.textContent = String(error?.message || error);
   }
-  input.focus();
-  input.select();
 })();
 
 async function save() {
+  if (saveBtn.disabled || initialName === undefined) return;
   const value = input.value.trim();
   errorEl.textContent = "";
   if (!value) {
     errorEl.textContent = s("emptyError");
     return;
   }
-  saveBtn.disabled = true;
+  if (value === initialName) {
+    window.close();
+    return;
+  }
+  saveBtn.disabled = input.disabled = cancelBtn.disabled = true;
   try {
     if (kind === "folder") {
+      const folder = await messenger.folders.get(ref);
+      if (folder.name !== initialName) throw new Error(s("changed"));
       await messenger.folders.rename(ref, value);
     } else {
-      await messenger.AccountManager.renameAccount(ref, value);
+      await messenger.AccountManager.renameAccount(ref, value, initialName);
     }
     window.close();
   } catch (error) {
-    const message = String(error.message || error);
-    if (kind === "folder" && /cannot|unable|not allowed/i.test(message)) {
+    const message = String(error?.message || error);
+    if (kind === "account" && /Account name changed/.test(message)) {
+      errorEl.textContent = s("changed");
+    } else if (kind === "account" && /did not confirm/.test(message)) {
+      errorEl.textContent = s("unconfirmed");
+    } else if (kind === "folder" && /cannot|unable|not allowed/i.test(message)) {
       errorEl.textContent = s("folderRenameError") + " (" + message + ")";
     } else {
       errorEl.textContent = message;
     }
-    saveBtn.disabled = false;
+    saveBtn.disabled = input.disabled = cancelBtn.disabled = false;
   }
 }
 
 saveBtn.addEventListener("click", save);
 cancelBtn.addEventListener("click", () => window.close());
 input.addEventListener("keydown", (e) => {
+  if (e.isComposing || e.keyCode === 229 || input.disabled) return;
   if (e.key === "Enter") save();
   if (e.key === "Escape") window.close();
 });

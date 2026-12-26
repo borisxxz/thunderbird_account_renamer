@@ -16,7 +16,7 @@ var AccountManager = class extends ExtensionCommon.ExtensionAPI {
 
     return {
       AccountManager: {
-        async renameAccount(accountId, name) {
+        async renameAccount(accountId, name, expectedName) {
           const trimmed = String(name || "").trim();
           if (!trimmed) {
             throw new ExtensionError("Account name must not be empty.");
@@ -29,7 +29,18 @@ var AccountManager = class extends ExtensionCommon.ExtensionAPI {
           if (!account.incomingServer) {
             throw new ExtensionError(`Account has no incoming server: ${accountId}`);
           }
-          account.incomingServer.prettyName = trimmed;
+          // Keep the stale-name check and write together in the parent process.
+          // Read the persisted preference back through the account service.
+          const server = account.incomingServer;
+          const current = server.prettyName;
+          if (current === trimmed) return;
+          if (expectedName != null && current !== expectedName) {
+            throw new ExtensionError("Account name changed. Reopen the dialog before saving.");
+          }
+          server.prettyName = trimmed;
+          if (MailServices.accounts.getAccount(accountId)?.incomingServer?.prettyName !== trimmed) {
+            throw new ExtensionError("Thunderbird did not confirm the new account name.");
+          }
         },
       },
     };

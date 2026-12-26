@@ -22,6 +22,15 @@ Thunderbird 的扩展 API 对账户名称是**只读**的，附加组件商店�
 
 弹窗内 **Enter** 保存、**Esc** 取消；快捷键可在 Thunderbird 附加组件设置 → 管理快捷键 中改绑。
 
+## 保存保护
+
+以下说明适用于当前源码。已发布的 0.0.4 不包含这轮改动。
+
+- 名称加载成功后才可以保存。中文输入法选词、重复按 Enter 或连点保存不会触发多次提交。
+- 保存账户名称时，通过 [Thunderbird 的 prettyName 接口](https://searchfox.org/comm-central/source/mailnews/base/src/nsMsgIncomingServer.cpp)比对原名称，写入后重新获取账户并核对新值。保存失败会保留输入。若名称已被其他窗口修改，请关闭当前窗口并重新打开。
+- 文件夹改名前也重新核对原名。文件夹操作与账户本地显示名称不同，可能同步到服务器。
+- 回读确认的是 Thunderbird 当前偏好值。实际重启后是否持久保留，仍需用独立测试配置复核。
+
 ## 安装与双渠道自动更新
 
 - **国内推荐（CNB 更新源）**：从 [CNB Releases](https://cnb.cool/boris007/thunderbird_account_renamer/-/releases)（或 GitHub Release）下载 `account_f2_renamer-*-cnb.xpi` → Thunderbird `工具 → 附加组件和主题` → 齿轮 → **从文件安装附加组件…**
@@ -33,14 +42,13 @@ Thunderbird 的扩展 API 对账户名称是**只读**的，附加组件商店�
 ## 测试与发布
 
 ```bash
-# 运行零依赖单元测试
 node --test test/*.test.mjs
-
-# 改 manifest.json 版本号 → 提交 →
-git tag v0.0.4
-git push github main v0.0.4   # GitHub 自动出双渠道 Release、更新 updates-cnb.json 并镜像同步 CNB
-git push cnb main v0.0.4      # 可选：直推 CNB 触发构建
+python test/package-check.py
 ```
+
+第一条命令运行离线模拟测试和升级清单检查。第二条命令使用 Python 3 和 npx 在临时目录按渠道分别打包，首次运行需下载 web-ext 8。脚本检查 ZIP 名称、XPI 内容、CRC、更新地址、插件 ID 和版本，退出后删除临时包。不会安装插件或操作真实邮箱。
+
+发布前选择尚未使用的新版本，同步确认 manifest.json、updates-cnb.json、标签和下载文件名一致。确认两站发布附件可下载后，用独立测试配置核对安装及升级。 在独立配置中改名后正常退出并重启，核对显示名称和发件身份。
 
 > 国内网络推送失败时：`git -c http.proxy=http://127.0.0.1:7897 push github main v0.0.2`
 

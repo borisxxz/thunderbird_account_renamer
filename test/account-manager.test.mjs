@@ -54,3 +54,37 @@ test('manifest.json and schema.json are valid JSON', () => {
   assert.equal(manifest.manifest_version, 2);
   assert.equal(schema[0].namespace, 'AccountManager');
 });
+
+test('rejects stale edits before the write and skips a no-op', async () => {
+  let writes = 0;
+  const server = { get prettyName() { return 'Elsewhere'; }, set prettyName(_) { writes++; } };
+  const api = loadApi({ a: { incomingServer: server } });
+  await assert.rejects(api.renameAccount('a', 'Other', 'Original'), /name changed/);
+  await api.renameAccount('a', ' Elsewhere ', 'Original');
+  assert.equal(writes, 0);
+});
+
+test('detects a silent preference write failure', async () => {
+  const server = { get prettyName() { return 'Old'; }, set prettyName(_) {} };
+  const api = loadApi({ a: { incomingServer: server } });
+  await assert.rejects(api.renameAccount('a', 'New', 'Old'), /did not confirm/);
+});
+
+test('name survives a fresh account object backed by the same mock preference', async () => {
+  let label = 'Old';
+  const accounts = { get a() { return { incomingServer: {
+    get prettyName() { return label; },
+    set prettyName(value) { label = value; },
+  } }; } };
+  await loadApi(accounts).renameAccount('a', '  工作账户 📥 ', 'Old');
+  assert.equal(accounts.a.incomingServer.prettyName, '工作账户 📥');
+  await loadApi(accounts).renameAccount('a', 'Another', '工作账户 📥');
+  assert.equal(label, 'Another');
+});
+
+test('the extension schema accepts the optional stale-name guard', () => {
+  const [api] = JSON.parse(fs.readFileSync(path.join(root, 'api', 'AccountManager', 'schema.json')));
+  const parameters = api.functions.find(f => f.name === 'renameAccount').parameters;
+  assert.deepEqual(parameters.map(p => p.name), ['accountId', 'name', 'expectedName']);
+  assert.equal(parameters[2].optional, true);
+});
