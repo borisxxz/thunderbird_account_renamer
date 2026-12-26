@@ -16,16 +16,19 @@ $:
       stages:
         - name: run tests
           script: node --test test/*.test.mjs
-        - name: create release
-          type: git:release
         - name: package cnb-flavored xpi & zip
           script: |
+            set -eu
+            VER=$(node -p "require('./manifest.json').version")
+            test "$CNB_BRANCH" = "v$VER"
             sed -i 's|https://github.com/borisxxz/thunderbird_account_renamer/releases/latest/download/updates.json|https://cnb.cool/boris007/thunderbird_account_renamer/-/git/raw/main/updates-cnb.json|' manifest.json
             npx --yes web-ext@8 build --overwrite-dest --ignore-files "test/" "README*.md" "LICENSE" ".cnb.yml" "updates-cnb.json" ".github/"
             VER=$(node -p "require('./manifest.json').version")
             cd web-ext-artifacts
             cp "account_f2_renamer-${VER}.zip" "account_f2_renamer-${VER}-cnb.xpi"
             cp "account_f2_renamer-${VER}.zip" "account_f2_renamer-${VER}-cnb.zip"
+        - name: create release
+          type: git:release
         - name: upload release assets
           image: cnbcool/attachments:latest
           settings:

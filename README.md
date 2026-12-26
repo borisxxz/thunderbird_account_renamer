@@ -3,7 +3,7 @@
 **[English](./README.en.md)** | 中文
 
 ![Thunderbird](https://img.shields.io/badge/Thunderbird-128%2B-%230F8FFF?logo=thunderbird&logoColor=white)
-![Version](https://img.shields.io/badge/version-0.0.4-indigo)
+![Version](https://img.shields.io/badge/version-0.0.5-indigo)
 ![License](https://img.shields.io/badge/license-MIT-green)
 
 > Thunderbird 附加组件：在文件夹面板按 **F2** 快速重命名账户名称；右键重命名文件夹 / 复制邮箱地址。
@@ -24,7 +24,7 @@ Thunderbird 的扩展 API 对账户名称是**只读**的，附加组件商店�
 
 ## 保存保护
 
-以下说明适用于当前源码。已发布的 0.0.4 不包含这轮改动。
+0.0.5 版本包含以下改进。
 
 - 名称加载成功后才可以保存。中文输入法选词、重复按 Enter 或连点保存不会触发多次提交。
 - 保存账户名称时，通过 [Thunderbird 的 prettyName 接口](https://searchfox.org/comm-central/source/mailnews/base/src/nsMsgIncomingServer.cpp)比对原名称，写入后重新获取账户并核对新值。保存失败会保留输入。若名称已被其他窗口修改，请关闭当前窗口并重新打开。
@@ -50,9 +50,12 @@ python test/package-check.py
 
 第一条命令运行离线模拟测试和升级清单检查。第二条命令使用 Python 3 和 npx 在临时目录按渠道分别打包，首次运行需下载 web-ext 8。脚本检查 ZIP 名称、XPI 内容、CRC、更新地址、插件 ID 和版本，退出后删除临时包。不会安装插件或操作真实邮箱。
 
-发布前选择尚未使用的新版本，同步确认 manifest.json、updates-cnb.json、标签和下载文件名一致。确认两站发布附件可下载后，用独立测试配置核对安装及升级。 在独立配置中改名后正常退出并重启，核对显示名称和发件身份。
+在独立配置中确认重命名结果，重启后复核账户名称和发件身份。
 
-> 国内网络推送失败时：`git -c http.proxy=http://127.0.0.1:7897 push github main v0.0.2`
+1. 为新版本选用未使用的标签。测试期间让 `updates-cnb.json` 继续指向上一次可下载的安装包。将新版本提交快进到主分支，核对安装包 ID、版本、权限、双渠道地址和实际启用情况后，只推送与当前 GitHub 主分支提交对应的单个 `v<版本号>` 标签。
+2. GitHub 先检查两个渠道的 XPI 内容，在草稿中完成四个附件的上传后才公开发布。手动运行工作流只做构建和检查。已有的发布和标签不会被替换。
+3. 设置了原有 CNB 同步凭据时，工作流只快进 CNB 主分支并补充本次标签。确认 CNB 的 XPI 可以下载、内容与构建结果一致后，再提交两站的更新清单。任一远端出现分叉时，应先复核差异，禁止强推。
+4. 未配置自动同步或附件仍在生成时，先确认两站都指向已核验的发布提交，只向缺少该标签的远端补推此标签。将 GitHub 发布资产中的 `*-cnb.xpi` 下载至临时目录，执行 `python test/release-check.py promote <下载路径>`，核对唯一更改为 `updates-cnb.json` 后将这一提交普通快进到两站。若两站下载内容不同，先排查构建差异。最后从两份更新清单分别下载 XPI，在独立配置中验证。
 
 ## 兼容性
 

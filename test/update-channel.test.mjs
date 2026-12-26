@@ -9,12 +9,16 @@ const manifest = JSON.parse(read('manifest.json'));
 const cnb = JSON.parse(read('updates-cnb.json'));
 const gecko = manifest.browser_specific_settings.gecko;
 
-test('manifest and CNB feed agree on identity, version, update channel and filename', () => {
+test('CNB advertises this release or its verified predecessor with matching identity and filename', () => {
   assert.equal(manifest.homepage_url, 'https://github.com/borisxxz/' + repo);
   assert.equal(gecko.update_url, manifest.homepage_url + '/releases/latest/download/updates.json');
   assert.equal(gecko.id, 'account-f2-renamer@borisxxz.github.io');
   assert.deepEqual(Object.keys(cnb.addons), [gecko.id]);
-  const version = manifest.version;
+  // While publishing, the live feed must still advertise the previously verified XPI.
+  const version = cnb.addons[gecko.id].updates[0].version;
+  const transition = ['0.0.4', '0.0.5'];
+  assert.ok(version === manifest.version ||
+    (manifest.version === transition[1] && version === transition[0]));
   const link = 'https://cnb.cool/boris007/' + repo + '/-/releases/download/v' +
     version + '/' + base + '-' + version + '-cnb.xpi';
   assert.deepEqual(cnb.addons[gecko.id].updates.map(x => [x.version, x.update_link]), [[version, link]]);
@@ -35,4 +39,17 @@ test('both release recipes keep the expected update feed and filename', () => {
     assert.ok(recipe.includes('"test/"'));
     assert.ok(recipe.includes('"updates-cnb.json"'));
   }
+});
+test('release writes never mirror all tags or force-update another ref', () => {
+  const workflow = read('.github/workflows/release.yml');
+  const mirror = read('test/mirror-tag.sh');
+  const cnbBuild = read('.cnb.yml');
+  assert.doesNotMatch(workflow + mirror, /--force|--tags\b|git push .*\+/);
+  assert.match(mirror, /git merge-base --is-ancestor/);
+  assert.ok(mirror.includes('git push --no-follow-tags cnb "refs/tags/$tag:refs/tags/$tag"'));
+  assert.ok(workflow.includes("if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')"));
+  assert.ok(workflow.includes('gh release create "$tag" --verify-tag --draft'));
+  assert.ok(workflow.indexOf('release-check.py promote') < workflow.indexOf('git add -- updates-cnb.json'));
+  assert.ok(cnbBuild.indexOf('package cnb-flavored') < cnbBuild.indexOf('type: git:release'));
+  assert.ok(cnbBuild.includes('test "$CNB_BRANCH" = "v$VER"'));
 });

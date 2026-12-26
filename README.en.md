@@ -3,7 +3,7 @@
 English | **[中文](./README.md)**
 
 ![Thunderbird](https://img.shields.io/badge/Thunderbird-128%2B-%230F8FFF?logo=thunderbird&logoColor=white)
-![Version](https://img.shields.io/badge/version-0.0.4-indigo)
+![Version](https://img.shields.io/badge/version-0.0.5-indigo)
 ![License](https://img.shields.io/badge/license-MIT-green)
 
 > A Thunderbird add-on: press **F2** in the folder pane to rename an account's display name; right-click to rename folders or copy the account's email address.
@@ -24,7 +24,7 @@ Thunderbird's WebExtension API is read-only for account names, so no store add-o
 
 ## Save checks
 
-These changes apply to the source tree and are not in the published 0.0.4 build.
+Changes in 0.0.5.
 
 - Saving is disabled during loading and writing. Repeated clicks and Enter during IME composition do not submit another rename.
 - F2 and context-menu requests open one dialog at a time. Repeating a request focuses the existing dialog. Save your edits before switching targets.
@@ -47,7 +47,12 @@ python test/package-check.py
 
 The first command runs mock tests and checks the update feeds. The optional packaging check needs Python 3 and npx. It downloads web-ext 8 on the first run, builds both flavors in temporary directories and verifies their names, contents, CRC, update URLs, ID and version. It does not install an add-on or access mail.
 
-For a release, choose an unused version and verify that manifest.json, updates-cnb.json, the tag and asset names agree. Check both channels in isolated Thunderbird profiles after the release assets become available. Restart Thunderbird normally and check both the renamed account and the unchanged sender identity.
+In a test profile, restart Thunderbird after renaming an account and confirm its label and sender identity.
+
+1. Choose a new version and leave the live CNB feed on the previous downloadable XPI while preparing it. Fast-forward main, verify identity, permissions, channel URLs and loading, then push only the matching `v<version>` tag for the tested GitHub main commit.
+2. GitHub validates both flavors before publishing the draft with all four attachments. Manual workflow runs only build and verify. Existing releases and tags are never overwritten.
+3. With the existing CNB credential, the workflow fast-forwards CNB main and adds only this tag. It advances both copies of the feed after the CNB download matches the staged XPI contents. Review any divergence before continuing.
+4. For manual recovery, confirm both sites point to the tested commit, then push this tag only where missing. Download the GitHub release’s `*-cnb.xpi` to a temporary directory, run `python test/release-check.py promote <path>` and inspect the change to `updates-cnb.json`. Fast-forward both sites to the same feed commit. Investigate mismatched packages before continuing. Check both links in isolated profiles.
 
 ## Compatibility
 
