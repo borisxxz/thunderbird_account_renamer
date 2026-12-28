@@ -30,7 +30,7 @@ Version 0.0.6 restores specific save errors. If another window changes the accou
 - F2 and context-menu requests open one dialog at a time. Repeating a request focuses the existing dialog. Save your edits before switching targets.
 - The parent API compares the original name, writes the display preference and reads it back. An error keeps the edited text. If another window changed the name, reopen the dialog.
 - Folder names are checked again before renaming. Folder changes can sync to the server. An account label is local.
-- In a separate Linux profile on Thunderbird 153.9.0 ESR, a Chinese account label survived a restart and the test sender identity stayed unchanged. Verify persistence on your own platform and account type.
+- In a separate Linux profile on Thunderbird 153.9.0 ESR, a Chinese account label survived a restart and the test sender identity stayed unchanged.
 
 ## Install & Dual-Channel Auto-Update
 
@@ -47,12 +47,21 @@ python test/package-check.py
 
 The first command runs mock tests and checks the update feeds. The optional packaging check needs Python 3 and npx. It downloads web-ext 8 on the first run, builds both flavors in temporary directories and verifies their names, contents, CRC, update URLs, ID and version. It does not install an add-on or access mail.
 
-In a test profile, restart Thunderbird after renaming an account and confirm its label and sender identity.
+### Verified coverage and remaining checks
 
-1. Choose a new version and leave the live CNB feed on the previous downloadable XPI while preparing it. Fast-forward main, verify identity, permissions, channel URLs and loading, then push only the matching `v<version>` tag for the tested GitHub main commit.
+On Windows x64, [Thunderbird 153.9.0 ESR](https://github.com/borisxxz/thunderbird_account_doctor/actions/runs/52124615047) and [162.0](https://github.com/borisxxz/thunderbird_account_doctor/actions/runs/52124504966) passed fresh installation of 0.0.6, in-place file upgrades from 0.0.5 and restarts on both GitHub and CNB channels. A synthetic local account retained its Chinese label and sender identity after restart. The dialog kept unsaved input on a name conflict. To repeat the tests, select `target=renamer` in the [shared Account Doctor workflow](https://github.com/borisxxz/thunderbird_account_doctor/blob/main/test/windows/README.md).
+
+- **Desktop interaction.** In a separate profile, press F2, compose Chinese text with a real IME and press Enter. Try the context menu and Esc. Check that candidate selection does not submit a rename and repeated requests open one dialog. The headless tests did not exercise a physical keyboard or system IME.
+- **Server folders.** In a dedicated IMAP test account, rename an empty test folder and verify the synced name in another client. Separately change the local account label and compare the sender name and address.
+- **Scheduled public updates.** Use one account-free profile per channel. Permanently install the previous XPI, enable automatic updates and wait for the client to check. Record the source, time and version after restart. Scheduled polling remains untested.
+
+### Publishing and recovery
+
+1. Choose a new version and leave the live CNB feed on the previous downloadable XPI while preparing it. Set `transition` in `test/update-channel.test.mjs` to the previous and new versions. Fast-forward main, verify identity, permissions, channel URLs and loading, then push only the matching `v<version>` tag for the tested GitHub main commit.
 2. GitHub validates both flavors before publishing the draft with all four attachments. Manual workflow runs only build and verify. Existing releases and tags are never overwritten.
-3. Only upstream tag pushes run `sync-cnb`. If `CNB_TOKEN` is missing, the mirror job fails and the GitHub release stays published. Restore the secret and rerun only the failed job, or follow the next step for manual recovery. The workflow fast-forwards CNB main and adds only this tag. It advances both copies of the feed after the CNB download matches the staged XPI contents. Review any divergence before continuing.
-4. For manual recovery, confirm both sites point to the tested commit, then push this tag only where missing. Download the GitHub release’s `*-cnb.xpi` to a temporary directory, run `python test/release-check.py promote <path>` and inspect the change to `updates-cnb.json`. Fast-forward both sites to the same feed commit. Investigate mismatched packages before continuing. Check both links in isolated profiles.
+3. Only upstream version tag pushes run `sync-cnb`. If `CNB_TOKEN` is missing, the mirror job fails and the GitHub release stays published. Restore the secret and rerun only the failed job. The workflow fast-forwards CNB main and adds only this tag. It advances both copies of the feed after the CNB download matches the staged XPI contents. Review any divergence before continuing.
+4. If the feed reached GitHub alone, check both tag objects and branches. A job containing the recovery logic verifies the CNB package again. It reuses an existing feed commit only if it has the release commit as its sole parent and only the byte-for-byte verified feed changed. CNB must have the same tag object and point to the release or feed commit. This recovery path has passed offline tests. Recheck it during the next live release. Stop on later commits, divergence or mismatched packages and preserve existing tags.
+5. For manual recovery when both sites still point to the release commit and no feed commit exists, push only the missing tag and wait for the CNB asset. Run `python test/release-check.py promote <path>` on the GitHub release’s `*-cnb.xpi`. Confirm only `updates-cnb.json` changed, then fast-forward both sites to the same feed commit. Check both feeds and XPI files in isolated profiles.
 
 ## Compatibility
 
