@@ -99,3 +99,27 @@ test('folder targets are checked again and use only the folder API', async () =>
   await later.save.click();
   assert.deepEqual(later.calls, [['folder-1', 'Archive']]);
 });
+
+test('a folder that becomes protected while the dialog is open cannot be renamed', async () => {
+  for (const protectedState of [{ specialUse: ['sent'] }, { type: 'drafts' }, { isRoot: true }, { path: '/' }]) {
+    const folder = { name: 'Projects', path: '/Projects', specialUse: [] };
+    const app = dialog({ query: '?kind=folder&ref=folder-1', getFolder: async () => ({ ...folder }) });
+    await tick();
+    Object.assign(folder, protectedState);
+    app.input.value = 'New name';
+    await app.save.click();
+    assert.deepEqual(app.calls, []);
+    assert.equal(app.closed(), false);
+    assert.equal(app.error.textContent, 'System folders cannot be renamed.');
+    assert.equal(app.input.value, 'New name');
+  }
+});
+
+test('a folder already protected when opened leaves the dialog disabled', async () => {
+  const app = dialog({ query: '?kind=folder&ref=folder-1',
+    getFolder: async () => ({ name: 'Projects', specialUse: ['sent'] }) });
+  await tick();
+  assert.equal(app.error.textContent, 'System folders cannot be renamed.');
+  assert.equal(app.input.disabled, true);
+  assert.equal(app.save.disabled, true);
+});

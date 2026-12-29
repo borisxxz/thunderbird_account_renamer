@@ -43,12 +43,22 @@ cancelBtn.textContent = s("cancel");
 let initialName;
 saveBtn.disabled = input.disabled = true;
 
+async function readFolderName() {
+  const folder = await messenger.folders.get(ref);
+  // Match the folder-pane menu guard even if special use changes after opening.
+  const protectedTypes = ["root", "inbox", "drafts", "sent", "trash", "templates", "archives", "junk", "outbox"];
+  if (folder.isRoot || folder.path === "/" || protectedTypes.includes(folder.type) ||
+      folder.specialUse?.some(type => protectedTypes.includes(type))) {
+    throw new Error(s("folderRenameError"));
+  }
+  return folder.name;
+}
+
 (async () => {
   try {
     if (!ref || (kind !== "account" && kind !== "folder")) throw new Error(s("invalidTarget"));
     if (kind === "folder") {
-      const folder = await messenger.folders.get(ref);
-      input.value = folder.name || "";
+      input.value = await readFolderName() || "";
     } else {
       const account = await messenger.accounts.get(ref, false);
       input.value = account.name || "";
@@ -77,8 +87,7 @@ async function save() {
   saveBtn.disabled = input.disabled = cancelBtn.disabled = true;
   try {
     if (kind === "folder") {
-      const folder = await messenger.folders.get(ref);
-      if (folder.name !== initialName) throw new Error(s("changed"));
+      if (await readFolderName() !== initialName) throw new Error(s("changed"));
       await messenger.folders.rename(ref, value);
     } else {
       await messenger.AccountManager.renameAccount(ref, value, initialName);
@@ -90,7 +99,7 @@ async function save() {
       errorEl.textContent = s("changed");
     } else if (kind === "account" && /did not confirm/.test(message)) {
       errorEl.textContent = s("unconfirmed");
-    } else if (kind === "folder" && /cannot|unable|not allowed/i.test(message)) {
+    } else if (kind === "folder" && message !== s("folderRenameError") && /cannot|unable|not allowed/i.test(message)) {
       errorEl.textContent = s("folderRenameError") + " (" + message + ")";
     } else {
       errorEl.textContent = message;
