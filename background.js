@@ -44,6 +44,8 @@ function notify(message) {
 let renameWindowId = null;
 let renameTargetKey = null;
 let windowQueue = Promise.resolve();
+// F2 resolves its target asynchronously, before it can join the window queue.
+let latestRenameRequest = 0;
 
 function openRenameWindow(kind, ref) {
   // F2 and the context menu may fire again before windows.create returns an ID.
@@ -87,8 +89,10 @@ messenger.windows.onRemoved.addListener((windowId) => {
 // account of the currently displayed folder of the active mail tab.
 messenger.commands.onCommand.addListener(async (command) => {
   if (command !== "rename-account") return;
+  const request = ++latestRenameRequest;
   try {
     const tabs = await messenger.mailTabs.query({ active: true, currentWindow: true });
+    if (request !== latestRenameRequest) return;
     const folder = tabs.length && tabs[0].displayedFolder;
     if (!folder) {
       notify(t("notifyNoSelection"));
@@ -96,7 +100,7 @@ messenger.commands.onCommand.addListener(async (command) => {
     }
     await openRenameWindow("account", folder.accountId);
   } catch (error) {
-    notify(String(error.message || error));
+    if (request === latestRenameRequest) notify(String(error.message || error));
   }
 });
 
@@ -132,11 +136,14 @@ messenger.menus.onClicked.addListener(async (info) => {
   if (!folder) return;
 
   if (info.menuItemId === "rename-account") {
+    ++latestRenameRequest;
     await openRenameWindow("account", folder.accountId);
     return;
   }
   if (info.menuItemId === "rename-folder") {
-    if (!isProtectedFolder(folder)) await openRenameWindow("folder", folder.id);
+    if (isProtectedFolder(folder)) return;
+    ++latestRenameRequest;
+    await openRenameWindow("folder", folder.id);
     return;
   }
   if (info.menuItemId === "copy-address") {

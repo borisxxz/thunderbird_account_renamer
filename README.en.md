@@ -27,7 +27,7 @@ Thunderbird's WebExtension API is read-only for account names, so no store add-o
 Version 0.0.6 restores specific save errors. If another window changes the account name, the dialog asks you to reopen it and keeps your unsaved text.
 
 - Saving is disabled during loading and writing. Repeated clicks and Enter during IME composition do not submit another rename.
-- F2 and context-menu requests open one dialog at a time. Repeating a request focuses the existing dialog. Save your edits before switching targets.
+- F2 and context-menu requests open one dialog at a time. Repeating a request focuses the existing dialog. Save your edits before switching targets. The development version ignores late F2 results so an earlier lookup cannot close an account or folder dialog you just opened with F2 or the context menu. Version 0.0.6 does not include this fix.
 - The parent API compares the original name, writes the display preference and reads it back. An error keeps the edited text. If another window changed the name, reopen the dialog.
 - Folder names are checked again before renaming. Folder changes can sync to the server. An account label is local.
 - The development version checks for system folders when the dialog opens and again on save. If the folder becomes protected while you edit, the dialog keeps your text and blocks the rename. This guard is pending release after 0.0.6.
@@ -52,7 +52,7 @@ The first command runs mock tests and checks the update feeds. The optional pack
 
 On Windows x64, [Thunderbird 153.9.0 ESR](https://github.com/borisxxz/thunderbird_account_doctor/actions/runs/52124615047) and [162.0](https://github.com/borisxxz/thunderbird_account_doctor/actions/runs/52124504966) passed fresh installation of 0.0.6, in-place file upgrades from 0.0.5 and restarts on both GitHub and CNB channels. A synthetic local account retained its Chinese label and sender identity after restart. The dialog kept unsaved input on a name conflict. To repeat the tests, select `target=renamer` in the [shared Account Doctor workflow](https://github.com/borisxxz/thunderbird_account_doctor/blob/main/test/windows/README.md).
 
-- **Desktop interaction.** In a separate profile, press F2, compose Chinese text with a real IME and press Enter. Try the context menu and Esc. Check that candidate selection does not submit a rename and repeated requests open one dialog. The headless tests did not exercise a physical keyboard or system IME.
+- **Desktop interaction.** In a separate profile, press F2, compose Chinese text with a real IME and press Enter. Try the context menu and Esc. Check that candidate selection does not submit a rename and repeated requests open one dialog. Press F2 and immediately use the context menu to rename another account or an ordinary folder. Confirm that the first request does not replace the new dialog. `test/window.test.mjs` simulates out-of-order results. The headless tests did not exercise a physical keyboard or system IME.
 - **Server folders.** In a dedicated IMAP test account, rename an empty test folder and verify the synced name in another client. Separately change the local account label and compare the sender name and address.
 - **Scheduled public updates.** Use one account-free profile per channel. Permanently install the previous XPI, enable automatic updates and wait for the client to check. Record the source, time and version after restart. Scheduled polling remains untested.
 
