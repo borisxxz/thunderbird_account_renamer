@@ -2,8 +2,14 @@
 
 const STRINGS = {
   "en": {
-    accountLabel: "Account name",
-    folderLabel: "Folder name",
+    accountTitle: "Rename account",
+    folderTitle: "Rename folder",
+    accountScope: "Only the local label changes. Your email address stays the same.",
+    folderScope: "This change may sync to the mail server and other devices.",
+    current: "Current name",
+    label: "New name",
+    loading: "Loading…",
+    saving: "Saving…",
     save: "Save",
     cancel: "Cancel",
     emptyError: "Name must not be empty.",
@@ -13,8 +19,14 @@ const STRINGS = {
     folderRenameError: "System folders cannot be renamed.",
   },
   "zh-CN": {
-    accountLabel: "账户名称",
-    folderLabel: "文件夹名称",
+    accountTitle: "重命名账户",
+    folderTitle: "重命名文件夹",
+    accountScope: "仅更改本机显示名称，邮箱地址和发件人姓名不变。",
+    folderScope: "文件夹名称可能同步到邮件服务器和其他设备。",
+    current: "当前名称",
+    label: "新名称",
+    loading: "正在读取…",
+    saving: "正在保存…",
     save: "保存",
     cancel: "取消",
     emptyError: "名称不能为空。",
@@ -36,7 +48,14 @@ const errorEl = document.getElementById("error");
 const saveBtn = document.getElementById("save");
 const cancelBtn = document.getElementById("cancel");
 
-document.getElementById("label").textContent = kind === "folder" ? s("folderLabel") : s("accountLabel");
+const currentName = document.getElementById("current");
+document.documentElement.lang = lang;
+document.title = s(kind === "folder" ? "folderTitle" : "accountTitle");
+document.getElementById("heading").textContent = document.title;
+document.getElementById("scope").textContent = s(kind === "folder" ? "folderScope" : "accountScope");
+document.getElementById("current-label").textContent = s("current");
+currentName.textContent = s("loading");
+document.getElementById("label").textContent = s("label");
 saveBtn.textContent = s("save");
 cancelBtn.textContent = s("cancel");
 
@@ -64,11 +83,14 @@ async function readFolderName() {
       input.value = account.name || "";
     }
     initialName = input.value;
+    currentName.textContent = initialName;
     input.disabled = saveBtn.disabled = false;
     input.focus();
     input.select();
   } catch (error) {
+    document.getElementById("original").hidden = true;
     errorEl.textContent = String(error?.message || error);
+    cancelBtn.focus();
   }
 })();
 
@@ -77,7 +99,9 @@ async function save() {
   const value = input.value.trim();
   errorEl.textContent = "";
   if (!value) {
+    input.setAttribute("aria-invalid", "true");
     errorEl.textContent = s("emptyError");
+    input.focus();
     return;
   }
   if (value === initialName) {
@@ -85,6 +109,7 @@ async function save() {
     return;
   }
   saveBtn.disabled = input.disabled = cancelBtn.disabled = true;
+  saveBtn.textContent = s("saving");
   try {
     if (kind === "folder") {
       if (await readFolderName() !== initialName) throw new Error(s("changed"));
@@ -102,14 +127,22 @@ async function save() {
     } else {
       errorEl.textContent = message;
     }
+    saveBtn.textContent = s("save");
     saveBtn.disabled = input.disabled = cancelBtn.disabled = false;
+    input.focus();
   }
 }
 
 saveBtn.addEventListener("click", save);
 cancelBtn.addEventListener("click", () => window.close());
+input.addEventListener("input", () => {
+  input.removeAttribute("aria-invalid");
+  errorEl.textContent = "";
+});
+document.addEventListener("keydown", (e) => {
+  if (e.key === "Escape" && !e.isComposing && e.keyCode !== 229 && !cancelBtn.disabled) window.close();
+});
 input.addEventListener("keydown", (e) => {
   if (e.isComposing || e.keyCode === 229 || input.disabled) return;
   if (e.key === "Enter") save();
-  if (e.key === "Escape") window.close();
 });

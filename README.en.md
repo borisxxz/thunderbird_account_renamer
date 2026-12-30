@@ -22,6 +22,8 @@ Thunderbird's WebExtension API is read-only for account names, so no store add-o
 
 **Enter** saves, **Esc** cancels; rebind the key under Add-ons → Manage Extension Shortcuts.
 
+The development dialog keeps the original name visible while editing. It explains which changes stay local and which may sync to the server. The Save button shows progress, and a failed write returns focus to the field. Esc also closes the window after a load error.
+
 ## Save checks
 
 Version 0.0.6 restores specific save errors. If another window changes the account name, the dialog asks you to reopen it and keeps your unsaved text.

@@ -72,7 +72,7 @@ async function focusOrCreateRenameWindow(kind, ref) {
     }
   }
   const url = messenger.runtime.getURL(`rename.html?kind=${kind}&ref=${encodeURIComponent(ref)}`);
-  const win = await messenger.windows.create({ type: "popup", url, width: 380, height: 200 });
+  const win = await messenger.windows.create({ type: "popup", url, width: 460, height: 376 });
   renameWindowId = win.id;
   renameTargetKey = targetKey;
 }

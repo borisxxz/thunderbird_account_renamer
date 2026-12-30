@@ -6,19 +6,22 @@ import vm from 'node:vm';
 const source = fs.readFileSync(new URL('../rename.js', import.meta.url), 'utf8');
 const tick = () => new Promise(resolve => setImmediate(resolve));
 
-function dialog({ getAccount = async () => ({ name: 'Old' }), rename = async () => {},
+function dialog({ language = 'en', getAccount = async () => ({ name: 'Old' }), rename = async () => {},
   query = '?kind=account&ref=id-a', getFolder = async () => ({ name: 'Folder' }) } = {}) {
   const controls = {};
-  for (const id of ['name-input', 'save', 'cancel', 'error', 'label']) {
-    controls[id] = { value: '', textContent: '', focus() {}, select() {},
+  for (const id of ['name-input', 'save', 'cancel', 'error', 'label', 'heading', 'scope', 'current-label', 'current', 'original']) {
+    controls[id] = { value: '', textContent: '', focus() { this.focused = true; }, select() {},
+      setAttribute(key, value) { this[key] = value; }, removeAttribute(key) { delete this[key]; },
       addEventListener(key, cb) { this[key] = cb; } };
   }
   const calls = [];
   let closed = false;
+  const document = { documentElement: {}, getElementById(id) { return controls[id]; },
+    addEventListener(key, cb) { this[key] = cb; } };
   vm.runInNewContext(source, {
-    URLSearchParams, navigator: { language: 'en' },
+    URLSearchParams, navigator: { language },
     location: { search: query },
-    document: { getElementById(id) { return controls[id]; } },
+    document,
     window: { close() { closed = true; } },
     messenger: {
       accounts: { get: getAccount },
@@ -26,7 +29,7 @@ function dialog({ getAccount = async () => ({ name: 'Old' }), rename = async () 
       folders: { get: getFolder, rename: (...args) => { calls.push(args); return rename(...args); } },
     },
   });
-  return { ...controls, input: controls['name-input'], calls, closed: () => closed };
+  return { ...controls, document, input: controls['name-input'], calls, closed: () => closed };
 }
 
 test('loading and saving are single-flight, Enter during IME composition is ignored', async () => {
@@ -45,7 +48,7 @@ test('loading and saving are single-flight, Enter during IME composition is igno
   assert.equal(app.calls.length, 0);
   const saving = app.save.click();
   app.input.keydown({ key: 'Enter' });
-  app.input.keydown({ key: 'Escape' });
+  app.document.keydown({ key: 'Escape' });
   await app.save.click();
   assert.equal(app.closed(), false);
   assert.deepEqual(app.calls, [['id-a', '新名称', 'Old']]);
@@ -142,5 +145,58 @@ test('a regular folder rename failure preserves the actual cause and allows retr
   app.input.value = 'Available';
   await app.save.click();
   assert.deepEqual(app.calls, [['folder-1', 'Taken'], ['folder-1', 'Available']]);
+  assert.equal(app.closed(), true);
+});
+
+test('dialog distinguishes local labels from folders and keeps the original name visible', async () => {
+  const app = dialog({ language: 'zh-CN', getAccount: async () => ({ name: '<账户>' }) });
+  assert.equal(app.current.textContent, '正在读取…');
+  await tick();
+  assert.equal(app.document.documentElement.lang, 'zh-CN');
+  assert.equal(app.document.title, '重命名账户');
+  assert.match(app.scope.textContent, /本机/);
+  app.input.value = 'Work';
+  app.input.input();
+  assert.equal(app.current.textContent, '<账户>');
+  const folder = dialog({ query: '?kind=folder&ref=id-f' });
+  await tick();
+  assert.equal(folder.heading.textContent, 'Rename folder');
+  assert.match(folder.scope.textContent, /mail server/);
+  assert.equal(folder.current.textContent, 'Folder');
+});
+
+test('empty name is marked invalid until edited and a failed write restores keyboard focus', async () => {
+  let reject;
+  const app = dialog({ rename: () => new Promise((_, fail) => { reject = fail; }) });
+  await tick();
+  app.input.focused = false;
+  app.input.value = '   ';
+  await app.save.click();
+  assert.equal(app.calls.length, 0);
+  assert.equal(app.input['aria-invalid'], 'true');
+  assert.ok(app.input.focused);
+  app.input.value = 'new';
+  app.input.input();
+  assert.equal(app.input['aria-invalid'], undefined);
+  assert.equal(app.error.textContent, '');
+  app.input.focused = false;
+  const saving = app.save.click();
+  assert.equal(app.save.textContent, 'Saving…');
+  reject(new Error('write failed'));
+  await saving;
+  assert.equal(app.save.textContent, 'Save');
+  assert.equal(app.error.textContent, 'write failed');
+  assert.ok(app.input.focused);
+});
+
+test('Escape works after a failed load and respects IME cancellation', async () => {
+  const app = dialog({ getAccount: async () => { throw new Error('missing'); } });
+  await tick();
+  assert.equal(app.original.hidden, true);
+  assert.ok(app.cancel.focused);
+  app.document.keydown({ key: 'Escape', isComposing: true });
+  app.document.keydown({ key: 'Escape', keyCode: 229 });
+  assert.equal(app.closed(), false);
+  app.document.keydown({ key: 'Escape' });
   assert.equal(app.closed(), true);
 });
