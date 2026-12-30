@@ -62,6 +62,14 @@ cancelBtn.textContent = s("cancel");
 let initialName;
 saveBtn.disabled = input.disabled = true;
 
+// Prevent an edit between checking the draft and completing windows.remove.
+// The background can release the controls on failure without reading the draft.
+window.beginRenameSwitch = () => {
+  if (initialName === undefined || saveBtn.disabled || input.value !== initialName) return null;
+  input.disabled = saveBtn.disabled = true;
+  return () => { input.disabled = saveBtn.disabled = false; };
+};
+
 async function readFolderName() {
   const folder = await messenger.folders.get(ref);
   // Match the folder-pane menu guard even if special use changes after opening.
@@ -104,7 +112,7 @@ async function save() {
     input.focus();
     return;
   }
-  if (value === initialName) {
+  if (input.value === initialName || value === initialName) {
     window.close();
     return;
   }

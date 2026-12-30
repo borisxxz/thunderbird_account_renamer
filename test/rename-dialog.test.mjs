@@ -16,21 +16,68 @@ function dialog({ language = 'en', getAccount = async () => ({ name: 'Old' }), r
   }
   const calls = [];
   let closed = false;
+  const popup = { close() { closed = true; } };
   const document = { documentElement: {}, getElementById(id) { return controls[id]; },
     addEventListener(key, cb) { this[key] = cb; } };
   vm.runInNewContext(source, {
     URLSearchParams, navigator: { language },
     location: { search: query },
     document,
-    window: { close() { closed = true; } },
+    window: popup,
     messenger: {
       accounts: { get: getAccount },
       AccountManager: { renameAccount: (...args) => { calls.push(args); return rename(...args); } },
       folders: { get: getFolder, rename: (...args) => { calls.push(args); return rename(...args); } },
     },
   });
-  return { ...controls, document, input: controls['name-input'], calls, closed: () => closed };
+  return { ...controls, document, popup, input: controls['name-input'], calls, closed: () => closed };
 }
+
+test('switching freezes a clean dialog until a failed close releases it', async () => {
+  const app = dialog();
+  assert.equal(app.popup.beginRenameSwitch(), null);
+  await tick();
+  const unlock = app.popup.beginRenameSwitch();
+  assert.equal(app.input.disabled, true);
+  assert.equal(app.save.disabled, true);
+  await app.save.click();
+  assert.equal(app.closed(), false);
+  assert.deepEqual(app.calls, []);
+  unlock();
+  assert.equal(app.input.disabled, false);
+  assert.equal(app.save.disabled, false);
+  app.input.value = 'New';
+  await app.save.click();
+  assert.deepEqual(app.calls, [['id-a', 'New', 'Old']]);
+});
+
+test('switching preserves edits and pending writes, and cancel never rolls back', async () => {
+  let fail;
+  const app = dialog({ rename: () => new Promise((_, reject) => { fail = reject; }) });
+  await tick();
+  app.input.value = 'Draft';
+  assert.equal(app.popup.beginRenameSwitch(), null);
+  const saving = app.save.click();
+  assert.equal(app.popup.beginRenameSwitch(), null);
+  fail(new Error('Thunderbird did not confirm the new account name.'));
+  await saving;
+  assert.equal(app.popup.beginRenameSwitch(), null);
+  assert.equal(app.input.value, 'Draft');
+  assert.equal(app.current.textContent, 'Old');
+  app.cancel.click();
+  assert.equal(app.closed(), true);
+  assert.deepEqual(app.calls, [['id-a', 'Draft', 'Old']]);
+});
+
+test('saving an untouched name with surrounding spaces does not silently rename it', async () => {
+  for (const app of [dialog({ getAccount: async () => ({ name: ' Old ' }) }),
+    dialog({ query: '?kind=folder&ref=id-f', getFolder: async () => ({ name: ' Folder ' }) })]) {
+    await tick();
+    await app.save.click();
+    assert.equal(app.closed(), true);
+    assert.deepEqual(app.calls, []);
+  }
+});
 
 test('loading and saving are single-flight, Enter during IME composition is ignored', async () => {
   let releaseLoad, releaseSave;

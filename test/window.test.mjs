@@ -10,6 +10,7 @@ function sandbox() {
   const open = new Map(), focused = [], notices = [];
   const visible = {}, copied = [];
   const messenger = {
+    extension: { getViews: () => [{ beginRenameSwitch: () => () => {} }] },
     commands: { onCommand: { addListener(fn) { command = fn; } } },
     mailTabs: {},
     accounts: { async get(id) { return { identities: [{ email: `${id}@example.invalid` }] }; } },
@@ -29,6 +30,7 @@ function sandbox() {
         return { id };
       },
       async update(id) { focused.push(id); },
+      async getAll() { return [...open.keys()].map(id => ({ id })); },
       async remove(id) { open.delete(id); removed(id); }
     }
   };
@@ -38,7 +40,8 @@ function sandbox() {
     messenger.mailTabs.getSelectedFolders = query;
     return command('rename-account');
   };
-  return { request, f2, click, shown, visible, copied, mailTabs: messenger.mailTabs, open, focused, notices, windows: messenger.windows };
+  return { request, f2, click, shown, visible, copied, mailTabs: messenger.mailTabs, open, focused, notices,
+    windows: messenger.windows, extension: messenger.extension };
 }
 
 test('concurrent rename requests share one dialog and changing the account removes the old one', async () => {
@@ -56,6 +59,75 @@ test('a failed window creation does not prevent a later retry', async () => {
   windows.create = create;
   await request('first');
   assert.deepEqual([...open.values()], ['first']);
+});
+
+test('a target change preserves an unsaved, saving or unavailable dialog until the user cancels', async () => {
+  for (const state of [() => [{ beginRenameSwitch: () => null }], () => [], () => [{}],
+    () => [{ beginRenameSwitch: () => () => {} }, {}],
+    () => { throw new Error('view unavailable'); }]) {
+    const { request, f2, click, open, focused, notices, extension, windows } = sandbox();
+    await request('first');
+    const inspected = [];
+    extension.getViews = ({ windowId }) => {
+      inspected.push(windowId);
+      return state();
+    };
+    await f2(async () => [{ accountId: 'second' }]);
+    await click({ menuItemId: 'rename-folder', selectedFolders: [{ id: 'first', accountId: 'first' }] });
+    assert.deepEqual([...open], [[1, 'first']]);
+    assert.deepEqual(inspected, [1, 1]);
+    assert.deepEqual(focused, [1, 1]);
+    assert.equal(notices.length, 2);
+    await windows.remove(1);
+    await request('second');
+    assert.deepEqual([...open], [[2, 'second']]);
+  }
+});
+
+test('a failed switch unlocks the original dialog before the next queued request', async () => {
+  const { request, open, extension, windows, focused } = sandbox();
+  await request('first');
+  let rejectClose, locked = false;
+  extension.getViews = () => [{ beginRenameSwitch() {
+    locked = true;
+    return () => { locked = false; };
+  } }];
+  windows.remove = () => new Promise((_, reject) => { rejectClose = reject; });
+  const switching = request('next');
+  const queued = request('first');
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(locked, true);
+  assert.deepEqual(focused, []);
+  rejectClose(new Error('busy'));
+  await Promise.all([switching, queued]);
+  assert.equal(locked, false);
+  assert.deepEqual(focused, [1]);
+  assert.deepEqual([...open], [[1, 'first']]);
+});
+
+test('failed focus or close cannot create duplicate dialogs and a missed close event is recoverable', async () => {
+  const { request, open, windows, notices } = sandbox();
+  await request('first');
+  windows.update = windows.remove = async () => { throw new Error('window busy'); };
+  await request('first');
+  await request('second');
+  assert.deepEqual([...open], [[1, 'first']]);
+  assert.deepEqual(notices, ['window busy', 'window busy']);
+  open.clear(); // The popup closed before the background received its window ID.
+  await request('first');
+  assert.deepEqual([...open], [[2, 'first']]);
+});
+
+test('a failed popup lookup keeps the current dialog and a later close unblocks the next request', async () => {
+  const { request, open, windows } = sandbox();
+  await request('first');
+  windows.update = async () => { throw new Error('cannot focus'); };
+  windows.getAll = async () => { throw new Error('cannot list popups'); };
+  await request('first');
+  assert.deepEqual([...open], [[1, 'first']]);
+  await windows.remove(1);
+  await request('second');
+  assert.deepEqual([...open], [[2, 'second']]);
 });
 
 test('a delayed F2 lookup cannot close a newer account or folder dialog', async () => {
@@ -128,6 +200,7 @@ test('multi-selection cannot replace an open dialog or copy the first address', 
   const show = info => shown({ contexts: ['folder_pane'], ...info });
   await request('current');
   for (const info of [{ selectedFolders: [first, second] }, { folders: [first, second] },
+    { selectedFolders: [first, first] }, { selectedFolders: [first, { ...first, id: 'other' }] },
     { folders: [first], selectedFolders: [] }, { selectedFolders: [{}] }]) {
     for (const menuItemId of ['rename-account', 'rename-folder', 'copy-address']) {
       await click({ ...info, menuItemId });

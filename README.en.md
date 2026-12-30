@@ -30,7 +30,8 @@ Version 0.0.6 restores specific save errors. If another window changes the accou
 
 - Saving is disabled during loading and writing. Repeated clicks and Enter during IME composition do not submit another rename.
 - In development builds after 0.0.6, F2 reads the [folder pane selection](https://webextension-api.thunderbird.net/en/mv2/mailTabs.html#mail-tabs-get-selected-folders) and prompts you to select one item if several are selected. Rename and copy actions are hidden for multiple [context menu targets](https://webextension-api.thunderbird.net/en/mv2/menus.html). Right-clicking one folder outside the selection still targets that folder alone.
-- F2 and context-menu requests open one dialog at a time. Repeating a request focuses the existing dialog. Save your edits before switching targets. The development version ignores late F2 results so an earlier lookup cannot close an account or folder dialog you just opened with F2 or the context menu. Version 0.0.6 does not include this fix.
+- In development builds, F2 and the context menu share one dialog. You can switch targets directly before editing. If the dialog contains edits, a save is in progress or the dialog state is unavailable, the extension keeps it open and prompts you to finish or cancel. Select the new target again afterwards. Late F2 results are ignored. On 0.0.6, save before switching targets.
+- In development builds, saving an untouched name preserves any surrounding spaces. Cancel discards your input. If Thunderbird did not confirm a write, check the current name first. To restore the original, reopen the target and enter its old name. The extension never writes back the old name automatically.
 - The parent API compares the original name, writes the display preference and reads it back. An error keeps the edited text. If another window changed the name, reopen the dialog.
 - Folder names are checked again before renaming. Folder changes can sync to the server. An account label is local.
 - The development version shows the original error for ordinary folder rename failures. For instance, if the chosen name already exists, you can edit it and retry. Version 0.0.6 may incorrectly report a protected system folder.
@@ -53,6 +54,8 @@ python test/package-check.py
 The first command runs mock tests and checks the update feeds. The optional packaging check needs Python 3 and npx. It downloads web-ext 8 on the first run, builds both flavors in temporary directories and verifies their names, contents, CRC, update URLs, ID and version. It does not install an add-on or access mail.
 
 ### Verified coverage and remaining checks
+
+Development tests with synthetic accounts and folders cover repeated selections, preserving edits on target changes, recovering after a failed close and retrying an unconfirmed save without overwriting another edit. The extension uses [extension.getViews](https://webextension-api.thunderbird.net/en/mv2/extension.html) to locate its own rename dialog and [windows.getAll](https://webextension-api.thunderbird.net/en/mv2/windows.html) to check the popup ID after a failed focus or close. Desktop verification on Thunderbird 128 and the current release remains open. In separate profiles, try switching with a draft, cancelling and reopening, and switching before editing.
 
 On December 30, 2026, both public feeds pointed to 0.0.6. All four XPI downloads for versions 0.0.5 and 0.0.6 matched the recorded SHA-256 digests. Direct downloads did not exercise scheduled polling. The release validator now checks `rename.html` and `rename.js` even if both builds omit the same dialog file. It also rejects empty required files. Run `python3 test/mirror-feed.test.py` on Linux to repeat the offline checks.
 

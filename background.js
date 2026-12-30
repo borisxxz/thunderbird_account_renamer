@@ -9,6 +9,7 @@ const MESSAGES = {
     notifyCopied: "Copied: {address}",
     notifyNoAddress: "This account has no email address.",
     notifyNoSelection: "Select exactly one account or one of its folders in the folder pane.",
+    notifyPendingRename: "Finish or cancel the current rename before switching targets.",
   },
   "zh-CN": {
     menuRenameAccount: "重命名账户（F2）",
@@ -17,6 +18,7 @@ const MESSAGES = {
     notifyCopied: "已复制：{address}",
     notifyNoAddress: "该账户没有邮箱地址。",
     notifyNoSelection: "请在左侧文件夹面板中只选一个账户或其下的一个文件夹。",
+    notifyPendingRename: "请先完成或取消当前改名，再切换目标。",
   }
 };
 
@@ -56,20 +58,41 @@ function openRenameWindow(kind, ref) {
 
 async function focusOrCreateRenameWindow(kind, ref) {
   const targetKey = `${kind}:${ref}`;
-  if (renameWindowId !== null) {
-    if (renameTargetKey === targetKey) {
+  const windowId = renameWindowId;
+  if (windowId !== null) {
+    const switching = renameTargetKey !== targetKey;
+    let unlock;
+    if (switching) {
       try {
-        await messenger.windows.update(renameWindowId, { focused: true });
-        return;
-      } catch {
-        renameWindowId = null;
-        renameTargetKey = null;
-      }
-    } else {
-      try { await messenger.windows.remove(renameWindowId); } catch { /* already closed */ }
-      renameWindowId = null;
-      renameTargetKey = null;
+        const views = await messenger.extension.getViews({ windowId });
+        if (renameWindowId === windowId && views.length === 1) unlock = views[0].beginRenameSwitch?.();
+      } catch { /* An unavailable view may still contain a draft. */ }
     }
+    try {
+      if (renameWindowId === windowId && typeof unlock !== "function") {
+        await messenger.windows.update(windowId, { focused: true });
+        if (switching) notify(t("notifyPendingRename"));
+        return;
+      }
+      if (renameWindowId === windowId) await messenger.windows.remove(windowId);
+    } catch (error) {
+      if (typeof unlock === "function") {
+        try { unlock(); } catch { /* The window may have closed in the meantime. */ }
+      }
+      // A failed focus or close doesn't mean the window is gone. Recover if it
+      // closed before windows.create returned and onRemoved missed its ID.
+      let open = true;
+      try {
+        const popups = await messenger.windows.getAll({ windowTypes: ["popup"] });
+        open = popups.some(win => win.id === windowId);
+      } catch { /* Keep the tracked dialog until we can verify its removal. */ }
+      if (open && renameWindowId === windowId) {
+        notify(String(error.message || error));
+        return;
+      }
+    }
+    renameWindowId = null;
+    renameTargetKey = null;
   }
   const url = messenger.runtime.getURL(`rename.html?kind=${kind}&ref=${encodeURIComponent(ref)}`);
   const win = await messenger.windows.create({ type: "popup", url, width: 460, height: 376 });

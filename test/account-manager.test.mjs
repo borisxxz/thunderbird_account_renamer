@@ -83,6 +83,23 @@ test('detects a silent preference write failure', async () => {
   await assert.rejects(api.renameAccount('a', 'New', 'Old'), /did not confirm/);
 });
 
+test('an unconfirmed write cannot roll back a concurrent name or overwrite it on retry', async () => {
+  let label = 'Original';
+  const writes = [];
+  const server = {
+    get prettyName() { return label; },
+    set prettyName(value) {
+      writes.push(value);
+      label = 'Changed elsewhere';
+    },
+  };
+  const api = loadApi({ a: { incomingServer: server } });
+  await assert.rejects(api.renameAccount('a', 'Draft', 'Original'), /did not confirm/);
+  await assert.rejects(api.renameAccount('a', 'Draft', 'Original'), /name changed/);
+  assert.deepEqual(writes, ['Draft']);
+  assert.equal(label, 'Changed elsewhere');
+});
+
 test('name survives a fresh account object backed by the same mock preference', async () => {
   let label = 'Old';
   const accounts = { get a() { return { incomingServer: {
