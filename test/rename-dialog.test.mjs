@@ -123,3 +123,24 @@ test('a folder already protected when opened leaves the dialog disabled', async 
   assert.equal(app.input.disabled, true);
   assert.equal(app.save.disabled, true);
 });
+
+test('a regular folder rename failure preserves the actual cause and allows retry', async () => {
+  let failed = false;
+  const message = 'Unable to rename folder: a folder with that name already exists.';
+  const app = dialog({ query: '?kind=folder&ref=folder-1', rename: async () => {
+    if (!failed) {
+      failed = true;
+      throw new Error(message);
+    }
+  } });
+  await tick();
+  app.input.value = 'Taken';
+  await app.save.click();
+  assert.equal(app.error.textContent, message);
+  assert.equal(app.input.value, 'Taken');
+  assert.equal(app.closed(), false);
+  app.input.value = 'Available';
+  await app.save.click();
+  assert.deepEqual(app.calls, [['folder-1', 'Taken'], ['folder-1', 'Available']]);
+  assert.equal(app.closed(), true);
+});

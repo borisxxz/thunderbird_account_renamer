@@ -38,7 +38,8 @@ def verify(data, channel):
         check(feed == expected, 'wrong update channel')
         item['browser_specific_settings']['gecko']['update_url'] = GECKO['update_url']
         check(item == MANIFEST, 'manifest, version, permissions or ID changed')
-        required = set(MANIFEST['icons'].values())
+        # The dialog is opened by URL and is absent from the manifest.
+        required = set(MANIFEST['icons'].values()) | {'rename.html', 'rename.js'}
         background = MANIFEST['background']
         required.update(background.get('scripts', []))
         if 'page' in background:
@@ -46,6 +47,7 @@ def verify(data, channel):
         for api in MANIFEST.get('experiment_apis', {}).values():
             required.update([api['parent']['script'], api['schema']])
         check(required <= set(names), 'missing extension entry')
+        check(all(z.getinfo(name).file_size for name in required), 'empty extension entry')
         return {name: hashlib.sha256(z.read(name)).hexdigest() for name in names if name != 'manifest.json'}
 
 

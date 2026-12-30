@@ -30,6 +30,7 @@ Version 0.0.6 restores specific save errors. If another window changes the accou
 - F2 and context-menu requests open one dialog at a time. Repeating a request focuses the existing dialog. Save your edits before switching targets. The development version ignores late F2 results so an earlier lookup cannot close an account or folder dialog you just opened with F2 or the context menu. Version 0.0.6 does not include this fix.
 - The parent API compares the original name, writes the display preference and reads it back. An error keeps the edited text. If another window changed the name, reopen the dialog.
 - Folder names are checked again before renaming. Folder changes can sync to the server. An account label is local.
+- The development version shows the original error for ordinary folder rename failures. For instance, if the chosen name already exists, you can edit it and retry. Version 0.0.6 may incorrectly report a protected system folder.
 - The development version checks for system folders when the dialog opens and again on save. If the folder becomes protected while you edit, the dialog keeps your text and blocks the rename. This guard is pending release after 0.0.6.
 - In a separate Linux profile on Thunderbird 153.9.0 ESR, a Chinese account label survived a restart and the test sender identity stayed unchanged.
 
@@ -49,6 +50,8 @@ python test/package-check.py
 The first command runs mock tests and checks the update feeds. The optional packaging check needs Python 3 and npx. It downloads web-ext 8 on the first run, builds both flavors in temporary directories and verifies their names, contents, CRC, update URLs, ID and version. It does not install an add-on or access mail.
 
 ### Verified coverage and remaining checks
+
+On December 30, 2026, both public feeds pointed to 0.0.6. All four XPI downloads for versions 0.0.5 and 0.0.6 matched the recorded SHA-256 digests. Direct downloads did not exercise scheduled polling. The release validator now checks `rename.html` and `rename.js` even if both builds omit the same dialog file. It also rejects empty required files. Run `python3 test/mirror-feed.test.py` on Linux to repeat the offline checks.
 
 On Windows x64, [Thunderbird 153.9.0 ESR](https://github.com/borisxxz/thunderbird_account_doctor/actions/runs/52124615047) and [162.0](https://github.com/borisxxz/thunderbird_account_doctor/actions/runs/52124504966) passed fresh installation of 0.0.6, in-place file upgrades from 0.0.5 and restarts on both GitHub and CNB channels. A synthetic local account retained its Chinese label and sender identity after restart. The dialog kept unsaved input on a name conflict. To repeat the tests, select `target=renamer` in the [shared Account Doctor workflow](https://github.com/borisxxz/thunderbird_account_doctor/blob/main/test/windows/README.md).
 

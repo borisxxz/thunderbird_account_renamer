@@ -67,11 +67,27 @@ def test(tmp):
     for api in manifest.get("experiment_apis", {}).values():
         files.update([api["parent"]["script"], api["schema"]])
 
-    def package(path, payload):
+    files.update(["rename.html", "rename.js"])
+
+    def package(path, payload, omit=None):
         with ZipFile(path, "w") as archive:
             archive.writestr("manifest.json", json.dumps(manifest))
             for name in sorted(files):
-                archive.writestr(name, payload)
+                if name != omit:
+                    archive.writestr(name, payload)
+
+    # A pair of identical broken builds would otherwise pass channel comparison.
+    for missing, payload, reason in [("rename.html", "fixture", "missing"),
+                                     ("rename.js", "fixture", "missing"),
+                                     (None, "", "empty")]:
+        package(reference, payload, omit=missing)
+        try:
+            tool["verify"](reference.read_bytes(), "cnb")
+        except ValueError as exc:
+            assert str(exc) == f"{reason} extension entry"
+        else:
+            raise AssertionError(f"accepted a package with {reason} entries")
+        print("ok: reject", reason, missing or "entries")
 
     package(reference, "fixture")
     served = tmp / "served.xpi"

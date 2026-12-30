@@ -29,6 +29,7 @@ Thunderbird 的扩展 API 对账户名称是**只读**的，附加组件商店�
 - 名称加载成功后才可以保存。中文输入法选词、重复按 Enter 或连点保存不会触发多次提交。
 - 保存账户名称时，通过 [Thunderbird 的 prettyName 接口](https://searchfox.org/comm-central/source/mailnews/base/src/nsMsgIncomingServer.cpp)比对原名称，写入后重新获取账户并核对新值。保存失败会保留输入。若名称已被其他窗口修改，请关闭当前窗口并重新打开。
 - 文件夹改名前也重新核对原名。文件夹操作与账户本地显示名称不同，可能同步到服务器。
+- 开发版保留普通文件夹重命名失败时的原始错误。遇到重名等错误时，可直接修改输入后重试。0.0.6 可能误报为系统文件夹受保护。
 - 开发版在打开对话框和保存时都检查系统文件夹标记。若文件夹在编辑期间变成系统文件夹，插件会保留输入并阻止改名。此保护尚未包含在 0.0.6 中。
 - 在 Linux 版 Thunderbird 153.9.0 ESR 的独立配置中，已验证本地账户的中文名称在重启后保留，模拟发件身份未发生变化。
 - 连续按 F2 或使用右键菜单时，同一目标复用窗口，主动切换目标前请先保存原来的修改。开发版已修复一个窗口切换问题（0.0.6 尚未包含）。如果第一次 F2 的查询结果迟到，它会被忽略，不会关闭后来通过 F2 或右键打开的账户或文件夹窗口。
@@ -51,6 +52,8 @@ python test/package-check.py
 第一条命令运行离线模拟测试和升级清单检查。第二条命令使用 Python 3 和 npx 在临时目录按渠道分别打包，首次运行需下载 web-ext 8。脚本检查 ZIP 名称、XPI 内容、CRC、更新地址、插件 ID 和版本，退出后删除临时包。不会安装插件或操作真实邮箱。
 
 ### 已验证范围与待办
+
+2026 年 12 月 30 日复核了两个公网更新清单。两者都指向 0.0.6，两个渠道的 0.0.5 和 0.0.6 共四份 XPI 均与验收时记录的 SHA-256 相符。此检查直接下载文件，未触发 Thunderbird 的定时轮询。发布检查已增加对 `rename.html` 和 `rename.js` 的核验，两个渠道同时漏打弹窗文件或必需文件为空时也会阻止通过。可在 Linux 中执行 `python3 test/mirror-feed.test.py` 复测。
 
 Windows x64 的 [Thunderbird 153.9.0 ESR](https://github.com/borisxxz/thunderbird_account_doctor/actions/runs/52124615047) 和 [162.0](https://github.com/borisxxz/thunderbird_account_doctor/actions/runs/52124504966) 都通过了 GitHub、CNB 两个渠道的 0.0.6 新装、0.0.5 → 0.0.6 文件升级与重启检查。合成本地账户的中文名称在重启后保留，模拟发件身份未变。改名窗口发现名称冲突后保留了未保存的输入。按[体检仓库的共享验收说明](https://github.com/borisxxz/thunderbird_account_doctor/blob/main/test/windows/README.md)选择 `target=renamer` 可复测。
 

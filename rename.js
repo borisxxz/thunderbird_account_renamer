@@ -99,8 +99,6 @@ async function save() {
       errorEl.textContent = s("changed");
     } else if (kind === "account" && /did not confirm/.test(message)) {
       errorEl.textContent = s("unconfirmed");
-    } else if (kind === "folder" && message !== s("folderRenameError") && /cannot|unable|not allowed/i.test(message)) {
-      errorEl.textContent = s("folderRenameError") + " (" + message + ")";
     } else {
       errorEl.textContent = message;
     }
