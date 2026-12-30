@@ -8,7 +8,7 @@ const MESSAGES = {
     menuCopyAddress: "Copy email address",
     notifyCopied: "Copied: {address}",
     notifyNoAddress: "This account has no email address.",
-    notifyNoSelection: "Select an account in the folder pane first.",
+    notifyNoSelection: "Select exactly one account or one of its folders in the folder pane.",
   },
   "zh-CN": {
     menuRenameAccount: "重命名账户（F2）",
@@ -16,7 +16,7 @@ const MESSAGES = {
     menuCopyAddress: "复制邮箱地址",
     notifyCopied: "已复制：{address}",
     notifyNoAddress: "该账户没有邮箱地址。",
-    notifyNoSelection: "请先在左侧文件夹面板选中一个账户。",
+    notifyNoSelection: "请在左侧文件夹面板中只选一个账户或其下的一个文件夹。",
   }
 };
 
@@ -85,16 +85,14 @@ messenger.windows.onRemoved.addListener((windowId) => {
 });
 
 // ---------- F2 shortcut ----------
-// The folder pane does not expose its selection, so the F2 target is the
-// account of the currently displayed folder of the active mail tab.
+const singleFolder = folders => Array.isArray(folders) && folders.length === 1 ? folders[0] : null;
 messenger.commands.onCommand.addListener(async (command) => {
   if (command !== "rename-account") return;
   const request = ++latestRenameRequest;
   try {
-    const tabs = await messenger.mailTabs.query({ active: true, currentWindow: true });
+    const folder = singleFolder(await messenger.mailTabs.getSelectedFolders());
     if (request !== latestRenameRequest) return;
-    const folder = tabs.length && tabs[0].displayedFolder;
-    if (!folder) {
+    if (!folder?.accountId) {
       notify(t("notifyNoSelection"));
       return;
     }
@@ -122,12 +120,18 @@ const isProtectedFolder = (folder) => {
   return false;
 };
 const menuFolder = (info) =>
-  (info.folders && info.folders[0]) || (info.selectedFolders && info.selectedFolders[0]) || null;
+  singleFolder(info.selectedFolders ?? info.folders);
+const canRenameFolder = folder => Boolean(folder?.id) && !isProtectedFolder(folder);
 
 messenger.menus.onShown.addListener(async (info) => {
   if (!info.contexts || !info.contexts.includes("folder_pane")) return;
   const folder = menuFolder(info);
-  await messenger.menus.update("rename-folder", { visible: !isProtectedFolder(folder) });
+  const hasAccount = Boolean(folder?.accountId);
+  await Promise.all([
+    messenger.menus.update("rename-account", { visible: hasAccount }),
+    messenger.menus.update("copy-address", { visible: hasAccount }),
+    messenger.menus.update("rename-folder", { visible: canRenameFolder(folder) })
+  ]);
   await messenger.menus.refresh();
 });
 
@@ -135,18 +139,18 @@ messenger.menus.onClicked.addListener(async (info) => {
   const folder = menuFolder(info);
   if (!folder) return;
 
-  if (info.menuItemId === "rename-account") {
+  if (info.menuItemId === "rename-account" && folder.accountId) {
     ++latestRenameRequest;
     await openRenameWindow("account", folder.accountId);
     return;
   }
   if (info.menuItemId === "rename-folder") {
-    if (isProtectedFolder(folder)) return;
+    if (!canRenameFolder(folder)) return;
     ++latestRenameRequest;
     await openRenameWindow("folder", folder.id);
     return;
   }
-  if (info.menuItemId === "copy-address") {
+  if (info.menuItemId === "copy-address" && folder.accountId) {
     try {
       const account = await messenger.accounts.get(folder.accountId, false);
       const address = (account.identities && account.identities[0] && account.identities[0].email) || "";

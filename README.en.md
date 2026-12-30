@@ -29,6 +29,7 @@ The development dialog keeps the original name visible while editing. It explain
 Version 0.0.6 restores specific save errors. If another window changes the account name, the dialog asks you to reopen it and keeps your unsaved text.
 
 - Saving is disabled during loading and writing. Repeated clicks and Enter during IME composition do not submit another rename.
+- In development builds after 0.0.6, F2 reads the [folder pane selection](https://webextension-api.thunderbird.net/en/mv2/mailTabs.html#mail-tabs-get-selected-folders) and prompts you to select one item if several are selected. Rename and copy actions are hidden for multiple [context menu targets](https://webextension-api.thunderbird.net/en/mv2/menus.html). Right-clicking one folder outside the selection still targets that folder alone.
 - F2 and context-menu requests open one dialog at a time. Repeating a request focuses the existing dialog. Save your edits before switching targets. The development version ignores late F2 results so an earlier lookup cannot close an account or folder dialog you just opened with F2 or the context menu. Version 0.0.6 does not include this fix.
 - The parent API compares the original name, writes the display preference and reads it back. An error keeps the edited text. If another window changed the name, reopen the dialog.
 - Folder names are checked again before renaming. Folder changes can sync to the server. An account label is local.

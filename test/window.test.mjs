@@ -6,15 +6,18 @@ import vm from 'node:vm';
 const source = readFileSync(new URL('../background.js', import.meta.url), 'utf8');
 
 function sandbox() {
-  let click, command, removed, nextId = 1;
+  let click, shown, command, removed, nextId = 1;
   const open = new Map(), focused = [], notices = [];
-  const ignore = { addListener() {} };
+  const visible = {}, copied = [];
   const messenger = {
     commands: { onCommand: { addListener(fn) { command = fn; } } },
     mailTabs: {},
+    accounts: { async get(id) { return { identities: [{ email: `${id}@example.invalid` }] }; } },
     notifications: { create({ message }) { notices.push(message); } },
     menus: {
-      removeAll: async () => {}, create() {}, onShown: ignore,
+      removeAll: async () => {}, create() {}, onShown: { addListener(fn) { shown = fn; } },
+      async update(id, options) { visible[id] = options.visible; },
+      async refresh() {},
       onClicked: { addListener(fn) { click = fn; } }
     },
     runtime: { getURL: path => 'https://fixture.invalid/' + path },
@@ -29,13 +32,13 @@ function sandbox() {
       async remove(id) { open.delete(id); removed(id); }
     }
   };
-  vm.runInNewContext(source, { messenger, navigator: { language: 'en' } });
+  vm.runInNewContext(source, { messenger, navigator: { language: 'en', clipboard: { async writeText(value) { copied.push(value); } } } });
   const request = accountId => click({ menuItemId: 'rename-account', folders: [{ accountId }] });
   const f2 = query => {
-    messenger.mailTabs.query = query;
+    messenger.mailTabs.getSelectedFolders = query;
     return command('rename-account');
   };
-  return { request, f2, click, open, focused, notices, windows: messenger.windows };
+  return { request, f2, click, shown, visible, copied, mailTabs: messenger.mailTabs, open, focused, notices, windows: messenger.windows };
 }
 
 test('concurrent rename requests share one dialog and changing the account removes the old one', async () => {
@@ -63,7 +66,7 @@ test('a delayed F2 lookup cannot close a newer account or folder dialog', async 
     await click({ menuItemId, selectedFolders: [{ accountId: 'account-b', id: 'folder-b' }] });
     const expected = menuItemId === 'rename-account' ? 'account-b' : 'folder-b';
     assert.deepEqual([...open], [[1, expected]]);
-    finish([{ displayedFolder: { accountId: 'account-a' } }]);
+    finish([{ accountId: 'account-a' }]);
     await early;
     assert.deepEqual([...open], [[1, expected]]);
   }
@@ -73,8 +76,8 @@ test('two F2 queries resolving in reverse order keep the last requested account'
   const { f2, open, focused } = sandbox();
   let finish;
   const early = f2(() => new Promise(resolve => { finish = resolve; }));
-  await f2(async () => [{ displayedFolder: { accountId: 'second' } }]);
-  finish([{ displayedFolder: { accountId: 'first' } }]);
+  await f2(async () => [{ accountId: 'second' }]);
+  finish([{ accountId: 'first' }]);
   await early;
   assert.deepEqual([...open], [[1, 'second']]);
   assert.deepEqual(focused, []);
@@ -90,7 +93,7 @@ test('only current F2 lookups report missing selections or errors', async () => 
   assert.deepEqual(notices, []);
   await f2(async () => []);
   await f2(async () => { throw new Error('lookup failed'); });
-  assert.deepEqual(notices, ['Select an account in the folder pane first.', 'lookup failed']);
+  assert.deepEqual(notices, ['Select exactly one account or one of its folders in the folder pane.', 'lookup failed']);
   assert.deepEqual([...open], [[1, 'current']]);
 });
 
@@ -99,7 +102,45 @@ test('a blocked system folder action does not supersede a pending F2 lookup', as
   let finish;
   const early = f2(() => new Promise(resolve => { finish = resolve; }));
   await click({ menuItemId: 'rename-folder', folders: [{ type: 'sent', id: 'protected' }] });
-  finish([{ displayedFolder: { accountId: 'first' } }]);
+  finish([{ accountId: 'first' }]);
   await early;
   assert.deepEqual([...open], [[1, 'first']]);
+});
+
+test('F2 uses the actual selection and preserves the dialog on ambiguous or failed lookups', async () => {
+  const { f2, mailTabs, open, notices } = sandbox();
+  mailTabs.query = async () => [{ displayedFolder: { accountId: 'wrong' } }];
+  const selected = { accountId: 'chosen' };
+  await f2(async () => [selected]);
+  assert.deepEqual([...open], [[1, 'chosen']]);
+  for (const folders of [[], [{}], [selected, { accountId: 'other' }]]) {
+    await f2(async () => folders);
+  }
+  await f2(async () => { throw new Error('selection failed'); });
+  assert.deepEqual([...open], [[1, 'chosen']]);
+  assert.equal(notices.length, 4);
+  assert.equal(notices.at(-1), 'selection failed');
+});
+
+test('multi-selection cannot replace an open dialog or copy the first address', async () => {
+  const { request, click, shown, open, visible, copied } = sandbox();
+  const first = { accountId: 'one', id: 'a' }, second = { accountId: 'two', id: 'b' };
+  const show = info => shown({ contexts: ['folder_pane'], ...info });
+  await request('current');
+  for (const info of [{ selectedFolders: [first, second] }, { folders: [first, second] },
+    { folders: [first], selectedFolders: [] }, { selectedFolders: [{}] }]) {
+    for (const menuItemId of ['rename-account', 'rename-folder', 'copy-address']) {
+      await click({ ...info, menuItemId });
+    }
+    assert.deepEqual([...open], [[1, 'current']]);
+    assert.deepEqual(copied, []);
+    await show(info);
+    assert.deepEqual(visible, { 'rename-account': false, 'rename-folder': false, 'copy-address': false });
+  }
+  await show({ selectedFolders: [first] });
+  assert.deepEqual(visible, { 'rename-account': true, 'rename-folder': true, 'copy-address': true });
+  await click({ menuItemId: 'copy-address', selectedFolders: [first] });
+  assert.deepEqual(copied, ['one@example.invalid']);
+  await show({ selectedFolders: [{ ...first, isRoot: true }] });
+  assert.deepEqual(visible, { 'rename-account': true, 'rename-folder': false, 'copy-address': true });
 });
