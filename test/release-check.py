@@ -47,6 +47,8 @@ def verify(data, channel):
         for api in MANIFEST.get('experiment_apis', {}).values():
             required.update([api['parent']['script'], api['schema']])
         check(required <= set(names), 'missing extension entry')
+        # Comparing flavors alone misses the same stray file in both builds.
+        check(set(names) == required | {'manifest.json'}, 'unexpected extension entry')
         check(all(z.getinfo(name).file_size for name in required), 'empty extension entry')
         return {name: hashlib.sha256(z.read(name)).hexdigest() for name in names if name != 'manifest.json'}
 

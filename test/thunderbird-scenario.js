@@ -34,6 +34,17 @@ async function run() {
   check(identities[0].email === "qa@example.invalid" && identities[0].fullName === "QA Identity");
   if (options.step === "guard") return;
 
+  const root = server.rootFolder;
+  if (options.upgrade) {
+    mark("permanent install and existing local folder");
+    const { AddonManager } = ChromeUtils.importESModule("resource://gre/modules/AddonManager.sys.mjs");
+    const addon = await AddonManager.getAddonByID(options.id);
+    check(addon?.isActive && !addon.temporarilyInstalled);
+    if (options.step === "baseline") root.createSubfolder("原有目录", null);
+    check(root.containsChildNamed("原有目录"));
+    if (options.step === "baseline" || options.step === "baseline-loaded") return;
+  }
+
   mark("folder pane");
   const main = Services.wm.getMostRecentWindow("mail:3pane");
   const delay = ms => new Promise(resolve => main.setTimeout(resolve, ms));
@@ -45,7 +56,6 @@ async function run() {
     }
     throw new Error(stage);
   }
-  const root = server.rootFolder;
   const label = "本地测试";
   const restarted = options.step === "restart";
   check(server.prettyName === (restarted ? label : "Synthetic Local"));

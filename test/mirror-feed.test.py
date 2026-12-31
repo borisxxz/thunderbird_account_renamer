@@ -69,25 +69,30 @@ def test(tmp):
 
     files.update(["rename.html", "rename.js"])
 
-    def package(path, payload, omit=None):
+    def package(path, payload="fixture", omit=None, extra=None):
         with ZipFile(path, "w") as archive:
             archive.writestr("manifest.json", json.dumps(manifest))
             for name in sorted(files):
                 if name != omit:
                     archive.writestr(name, payload)
+            if extra:
+                archive.writestr(extra, payload)
 
     # A pair of identical broken builds would otherwise pass channel comparison.
-    for missing, payload, reason in [("rename.html", "fixture", "missing"),
-                                     ("rename.js", "fixture", "missing"),
-                                     (None, "", "empty")]:
-        package(reference, payload, omit=missing)
+    for reason, options in [
+        ("missing", {"omit": "rename.html"}),
+        ("missing", {"omit": "rename.js"}),
+        ("empty", {"payload": ""}),
+        ("unexpected", {"extra": "test/unplanned-fixture.txt"}),
+    ]:
+        package(reference, **options)
         try:
             tool["verify"](reference.read_bytes(), "cnb")
         except ValueError as exc:
             assert str(exc) == f"{reason} extension entry"
         else:
             raise AssertionError(f"accepted a package with {reason} entries")
-        print("ok: reject", reason, missing or "entries")
+        print("ok: reject", reason, options.get("omit") or options.get("extra") or "entries")
 
     package(reference, "fixture")
     served = tmp / "served.xpi"

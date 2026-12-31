@@ -65,19 +65,34 @@ python -I -B test/thunderbird-check.py C:\QA\128\core\thunderbird.exe C:\QA\162\
 
 安装前核对配置目录、邮件目录、构建号、离线状态和合成本地账户。多选和切换时核对通知接口是否成功及提示文字，桌面气泡是否显示取决于系统。重启后核对已安装的 XPI、中文名称和模拟发件身份。退出后清理临时配置和测试桌面。
 
+### 验证公网更新和覆盖安装
+
+以下两条命令都需要联网下载公开包，默认分别测 GitHub 和 CNB。可加 `--channel github` 或 `--channel cnb` 只测一个渠道。
+
+```powershell
+python -I -B test/thunderbird-update.py C:\QA\128\core\thunderbird.exe C:\QA\162\core\thunderbird.exe
+python -I -B test/thunderbird-update.py --overlay C:\QA\128\core\thunderbird.exe C:\QA\162\core\thunderbird.exe
+```
+
+- 第一条在无邮箱的临时配置中永久安装 0.0.5，启用自动更新并等待 Thunderbird 自行检查。客户端只在观察期间联网，HTTP 请求仅放行该渠道的清单、XPI 及其到指定主机的 HTTPS 重定向。脚本记录定时器触发、下载和安装时间，重启后核对更新来源、版本、启用状态和 SHA-256。
+- `--overlay` 分别从公开的 0.0.5 和 0.0.6 开始，在离线客户端里用同渠道开发包覆盖安装。检查原有本地目录、改名交互、重启后的包内容和模拟发件身份。
+
+脚本固定了两个公开版本及各渠道的 SHA-256。新版本发布后，先独立核对公开包，再更新 [测试脚本](test/thunderbird-update.py) 中的版本和摘要。
+
 ### 已验证范围与待办
 
 Windows x64 的 Thunderbird 128.0 ESR（简体中文）和 162.0（英文）均通过了 GitHub、CNB 两种本地开发包的安装、交互和重启检查。覆盖 F2 后立即右键另一目标、多选、保留草稿、取消重开、普通文件夹重名后重试、中文组合输入、连续回车、保存中切换及窄窗口 200% 缩放下的键盘焦点。开发包沿用当前版本号，以上修复尚未发布。
 
 开发版创建弹窗时显式设置 [allowScriptsToClose](https://webextension-api.thunderbird.net/en/mv2/windows.html)，修复了 128.0 上按 Esc、取消或保存后窗口仍然停留的问题。切换前通过 [extension.getViews](https://webextension-api.thunderbird.net/en/mv2/extension.html) 检查原窗。聚焦或关闭失败时通过 `windows.getAll` 复核窗口 ID。关闭失败恢复编辑和写入未确认时的重试保护另有离线模拟测试。
 
-2026 年 12 月 30 日复核了两个公网更新清单。两者都指向 0.0.6，两个渠道的 0.0.5 和 0.0.6 共四份 XPI 均与验收时记录的 SHA-256 相符。此检查直接下载文件，未触发 Thunderbird 的定时轮询。发布检查已增加对 `rename.html` 和 `rename.js` 的核验，两个渠道同时漏打弹窗文件或必需文件为空时也会阻止通过。可在 Linux 中执行 `python3 test/mirror-feed.test.py` 复测。
+2026 年 12 月 31 日，以上两版客户端在两个渠道均通过 0.0.5 → 0.0.6 公网自动更新与重启检查（4 组）。测试保留了默认的 86,400 秒间隔，验证了新配置首次定时检查，未跟踪次日轮询。在两个公开版本上覆盖安装开发包的 8 组检查也全部通过。
+
+发布检查会拒绝缺少必需文件（包括 `rename.html` 和 `rename.js`）、必需文件为空或夹带额外文件的包，即使两个渠道的错误完全相同。可在 Linux 中运行 `python3 test/mirror-feed.test.py` 离线复测。
 
 Windows x64 的 [Thunderbird 153.9.0 ESR](https://github.com/borisxxz/thunderbird_account_doctor/actions/runs/52124615047) 和 [162.0](https://github.com/borisxxz/thunderbird_account_doctor/actions/runs/52124504966) 都通过了 GitHub、CNB 两个渠道的 0.0.6 新装、0.0.5 → 0.0.6 文件升级与重启检查。合成本地账户的中文名称在重启后保留，模拟发件身份未变。改名窗口发现名称冲突后保留了未保存的输入。按[体检仓库的共享验收说明](https://github.com/borisxxz/thunderbird_account_doctor/blob/main/test/windows/README.md)选择 `target=renamer` 可复测。
 
 - **实体键盘与系统输入法**。无界面验收使用 Gecko 合成按键、右键和输入法事件。仍需在独立配置里用真实中文输入法核对候选框中的 Enter 和 Esc，确认选词不会提前保存、取消选词不会关闭弹窗。再实际按 F2 后立即右键改另一目标，核对焦点和名称。
 - **服务器文件夹**。仅在专用 IMAP 测试账户中新建空文件夹，改名后等同步完成，在另一客户端核对名称。单独更改本地账户标签并复核发件姓名和地址，分开记录两种操作。
-- **公网定时更新**。每个渠道各用一份无邮箱配置，永久安装同渠道上一版 XPI，启用自动更新并等待客户端自行检查。记录来源、时间与重启后的版本。此次文件升级未覆盖公网定时轮询。
 
 ### 发布与中断恢复
 

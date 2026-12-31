@@ -63,19 +63,34 @@ This runs the packaging checks and starts headless Thunderbird with a separate t
 
 Before installation, the script verifies the profile and mail paths, build ID, offline status and synthetic local account. It checks notification API completion and message text for selection and switching errors. The operating system controls whether notifications appear on screen. After restarting it checks the installed XPI, Chinese names and test sender identity. It removes the temporary profiles and test desktops on exit.
 
+### Scheduled public updates and in-place installs
+
+Both commands download published XPIs from GitHub and CNB. Add `--channel github` or `--channel cnb` to test one channel.
+
+```powershell
+python -I -B test/thunderbird-update.py C:\QA\128\core\thunderbird.exe C:\QA\162\core\thunderbird.exe
+python -I -B test/thunderbird-update.py --overlay C:\QA\128\core\thunderbird.exe C:\QA\162\core\thunderbird.exe
+```
+
+- The first command permanently installs 0.0.5 in a temporary profile without mail accounts, enables automatic updates and waits for Thunderbird's own timer. During the check, the client allows HTTP requests only for the channel's feed, XPI and approved HTTPS redirects. The script logs the timer, download and installation times. After restart it checks the source, version, active state and SHA-256.
+- `--overlay` starts with each published version (0.0.5 and 0.0.6) and installs the local build from the same channel over it in an offline client. It checks an existing local folder, rename interactions, installed bytes and the test sender identity across restarts.
+
+The [test script](test/thunderbird-update.py) pins both versions and their SHA-256 digests for each channel. Independently verify the published XPIs before updating the pins after a release.
+
 ### Verified coverage and remaining checks
 
 Thunderbird 128.0 ESR (Simplified Chinese) and 162.0 (English) on Windows x64 passed installation, interaction and restart checks with both local development builds. Coverage includes F2 immediately followed by a context click, multiple selection, drafts, cancel and reopen, recovery from a duplicate folder name, Chinese composition, repeated Enter, switching during a save and keyboard focus in a narrow window at 200% zoom. These builds keep the current version number. The fixes are pending release.
 
 Development builds set [allowScriptsToClose](https://webextension-api.thunderbird.net/en/mv2/windows.html) explicitly so Escape, Cancel and Save close the popup on 128.0. The extension uses [extension.getViews](https://webextension-api.thunderbird.net/en/mv2/extension.html) to inspect the existing dialog and `windows.getAll` to check its ID after a failed focus or close. Offline tests also cover recovery from a failed close and safe retries after an unconfirmed write.
 
-On December 30, 2026, both public feeds pointed to 0.0.6. All four XPI downloads for versions 0.0.5 and 0.0.6 matched the recorded SHA-256 digests. Direct downloads did not exercise scheduled polling. The release validator now checks `rename.html` and `rename.js` even if both builds omit the same dialog file. It also rejects empty required files. Run `python3 test/mirror-feed.test.py` on Linux to repeat the offline checks.
+On December 31, 2026, both clients passed scheduled 0.0.5 → 0.0.6 updates and restart checks on both channels (four cases). The test left the default 86,400-second interval unchanged and observed the first scheduled check in each new profile. It did not track the next day's check. All eight in-place installs of the development builds over the two published versions also passed.
+
+The release validator rejects missing or empty required files, including `rename.html` and `rename.js`, and unexpected files even when both builds have the same defect. Run `python3 test/mirror-feed.test.py` on Linux to repeat the offline checks.
 
 On Windows x64, [Thunderbird 153.9.0 ESR](https://github.com/borisxxz/thunderbird_account_doctor/actions/runs/52124615047) and [162.0](https://github.com/borisxxz/thunderbird_account_doctor/actions/runs/52124504966) passed fresh installation of 0.0.6, in-place file upgrades from 0.0.5 and restarts on both GitHub and CNB channels. A synthetic local account retained its Chinese label and sender identity after restart. The dialog kept unsaved input on a name conflict. To repeat the tests, select `target=renamer` in the [shared Account Doctor workflow](https://github.com/borisxxz/thunderbird_account_doctor/blob/main/test/windows/README.md).
 
 - **Physical keyboard and system IME.** The headless checks use Gecko to synthesize key, context menu and composition events. In a separate profile, use a real Chinese IME to verify that Enter selects a candidate without saving and Esc dismisses the candidate list without closing the dialog. Press F2 and immediately use the context menu on another target to check the name and focus.
 - **Server folders.** In a dedicated IMAP test account, rename an empty test folder and verify the synced name in another client. Separately change the local account label and compare the sender name and address.
-- **Scheduled public updates.** Use one account-free profile per channel. Permanently install the previous XPI, enable automatic updates and wait for the client to check. Record the source, time and version after restart. Scheduled polling remains untested.
 
 ### Publishing and recovery
 

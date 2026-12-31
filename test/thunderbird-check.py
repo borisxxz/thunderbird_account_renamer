@@ -112,9 +112,14 @@ def test_desktop(name):
 
 
 @contextmanager
-def session(exe, profile, desktop):
+def session(exe, profile, desktop, *, scheduled=False):
     # Thunderbird saves its chosen port in prefs.js. Request a fresh port on restart.
-    (profile / "user.js").write_text('user_pref("marionette.port", 0);\n', encoding="ascii")
+    startup = 'user_pref("marionette.port", 0);\n'
+    if scheduled:
+        # Marionette can disable updates on launch. Leave the timer and its history alone.
+        startup += 'user_pref("extensions.update.enabled", true);\n'
+        startup += 'user_pref("extensions.update.autoUpdateDefault", true);\n'
+    (profile / "user.js").write_text(startup, encoding="ascii")
     port = profile / "MarionetteActivePort"
     port.unlink(missing_ok=True)
     args = [exe, "-no-remote", "-headless", "-offline", "-profile", profile, "-marionette"]
@@ -168,7 +173,7 @@ def session(exe, profile, desktop):
             proc.wait(timeout=20)
 
 
-def verify(exe, app, asset, addon_id):
+def verify(exe, app, asset, addon_id, *, baseline=None):
     print(f"Thunderbird {app['Version']} ({app['BuildID']}) / {asset.name}", flush=True)
     script = (HERE / "thunderbird-scenario.js").read_text(encoding="utf8")
     with TemporaryDirectory(prefix="renamer-test-") as directory, test_desktop(Path(directory).name) as desktop:
@@ -178,8 +183,10 @@ def verify(exe, app, asset, addon_id):
         (profile / "prefs.js").write_text("".join(
             f'user_pref("{key}", {json.dumps(value)});\n' for key, value in PREFS.items()
         ), encoding="ascii")
-        args = dict(profile=str(profile), build=app["BuildID"], id=addon_id)
-        for phase in ("install", "restart"):
+        args = dict(profile=str(profile), build=app["BuildID"], id=addon_id, upgrade=bool(baseline))
+        phases = ("baseline", "install", "restart") if baseline else ("install", "restart")
+        xpi = profile / "extensions" / (addon_id + ".xpi")
+        for phase in phases:
             with session(exe, profile, desktop) as command:
                 def inspect(step):
                     result = command("WebDriver:ExecuteAsyncScript", {
@@ -189,28 +196,35 @@ def verify(exe, app, asset, addon_id):
                     require(result["ok"], f"{phase} failed at {result['stage']}")
 
                 inspect("guard")
-                if phase == "install":
-                    installed = command("Addon:Install", {"path": str(asset), "temporary": False})
+                if baseline and phase == "install":
+                    require(xpi.read_bytes() == baseline.read_bytes(), "Baseline missing after restart")
+                    inspect("baseline-loaded")
+                expected = baseline if phase == "baseline" else asset
+                if phase != "restart":
+                    installed = command("Addon:Install", {"path": str(expected), "temporary": False})
                     require(installed == addon_id, "Wrong installed add-on ID")
-                xpi = profile / "extensions" / (addon_id + ".xpi")
-                require(xpi.read_bytes() == asset.read_bytes(), "Installed XPI differs from build")
+                require(xpi.read_bytes() == expected.read_bytes(), "Installed XPI differs from build")
                 inspect(phase)
             print(f"  {phase} OK", flush=True)
 
 
-def main():
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("client", type=Path, nargs="+", help="Path to an extracted thunderbird.exe")
-    args = parser.parse_args()
+def read_clients(paths):
     require(sys.platform == "win32", "This client test targets Windows")
     clients = {}
-    for path in args.client:
+    for path in paths:
         exe = path.resolve(strict=True)
         ini = ConfigParser(interpolation=None)
         ini.read(exe.with_name("application.ini"), encoding="utf8")
         require(exe.name.lower() == "thunderbird.exe" and ini.get("App", "Name") == "Thunderbird",
                 "Expected an extracted Thunderbird client")
         clients[exe] = ini["App"]
+    return clients
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("client", type=Path, nargs="+", help="Path to an extracted thunderbird.exe")
+    clients = read_clients(parser.parse_args().client)
     packages = runpy.run_path(str(HERE / "package-check.py"))["verified_packages"]
     for asset, addon_id in packages():
         for exe, app in clients.items():
