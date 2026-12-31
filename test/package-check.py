@@ -16,7 +16,8 @@ def require(condition, message):
         raise ValueError(message)
 
 
-def main():
+def verified_packages():
+    """Each checked XPI is available until the caller advances the iterator."""
     source = json.loads((ROOT / "manifest.json").read_text(encoding="utf8"))
     gecko = source["browser_specific_settings"]["gecko"]
     github_feed = source["homepage_url"] + "/releases/latest/download/updates.json"
@@ -52,8 +53,9 @@ def main():
                 require(json.loads(archive.read("manifest.json")) == source, "Manifest changed in package")
                 for rel in expected - {"manifest.json"}:
                     require(archive.read(rel) == (ROOT / rel).read_bytes(), "Member differs: " + rel)
-            print(asset.name, "OK")
+            yield asset, gecko["id"]
 
 
 if __name__ == "__main__":
-    main()
+    for package, _ in verified_packages():
+        print(package.name, "OK")

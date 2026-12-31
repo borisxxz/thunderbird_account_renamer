@@ -5,7 +5,7 @@ import vm from 'node:vm';
 
 const source = readFileSync(new URL('../background.js', import.meta.url), 'utf8');
 
-function sandbox() {
+function sandbox(schedule = setImmediate) {
   let click, shown, command, removed, nextId = 1;
   const open = new Map(), focused = [], notices = [];
   const visible = {}, copied = [];
@@ -34,7 +34,8 @@ function sandbox() {
       async remove(id) { open.delete(id); removed(id); }
     }
   };
-  vm.runInNewContext(source, { messenger, navigator: { language: 'en', clipboard: { async writeText(value) { copied.push(value); } } } });
+  vm.runInNewContext(source, { messenger, setTimeout: schedule,
+    navigator: { language: 'en', clipboard: { async writeText(value) { copied.push(value); } } } });
   const request = accountId => click({ menuItemId: 'rename-account', folders: [{ accountId }] });
   const f2 = query => {
     messenger.mailTabs.getSelectedFolders = query;
@@ -51,6 +52,57 @@ test('concurrent rename requests share one dialog and changing the account remov
   assert.deepEqual(focused, [1]);
 });
 
+test('Thunderbird 128 popups explicitly allow Escape, Cancel and Save to close them', async () => {
+  const { windows, request, click } = sandbox();
+  const created = [];
+  const create = windows.create;
+  windows.create = options => {
+    created.push(options);
+    return create(options);
+  };
+  await request('first');
+  await click({ menuItemId: 'rename-folder', selectedFolders: [{ id: 'second' }] });
+  assert.equal(created.length, 2);
+  for (const options of created) {
+    assert.equal(options.type, 'popup');
+    assert.equal(options.allowScriptsToClose, true);
+  }
+});
+
+test('an immediate context click after F2 waits for the new dialog to check for edits', async () => {
+  for (const edited of [false, true]) {
+    const { f2, click, extension, open, notices, focused } = sandbox();
+    await f2(async () => [{ accountId: 'first' }]);
+    let checks = 0;
+    extension.getViews = () => {
+      if (++checks === 1) return []; // windows.create resolved before the view appeared.
+      if (checks === 2) return [{}]; // Still loading the original name.
+      return [{ beginRenameSwitch: () => edited ? null : () => {} }];
+    };
+    await click({ menuItemId: 'rename-folder', selectedFolders: [{ id: 'second' }] });
+    assert.equal(checks, 3);
+    assert.deepEqual([...open.values()], [edited ? 'first' : 'second']);
+    assert.deepEqual(focused, edited ? [1] : []);
+    assert.equal(notices.length, edited ? 1 : 0);
+  }
+});
+
+test('closing a loading dialog ends the wait without inspecting a stale view', async () => {
+  let resume;
+  const { request, windows, extension, open, notices } = sandbox(resolve => { resume = resolve; });
+  await request('first');
+  let checks = 0;
+  extension.getViews = () => { checks++; return []; };
+  const switching = request('second');
+  await new Promise(resolve => setImmediate(resolve));
+  await windows.remove(1);
+  resume();
+  await switching;
+  assert.equal(checks, 1);
+  assert.deepEqual([...open], [[2, 'second']]);
+  assert.deepEqual(notices, []);
+});
+
 test('a failed window creation does not prevent a later retry', async () => {
   const { request, open, windows } = sandbox();
   const create = windows.create;
@@ -61,8 +113,31 @@ test('a failed window creation does not prevent a later retry', async () => {
   assert.deepEqual([...open.values()], ['first']);
 });
 
+test('missing views and hooks time out safely and leave the queue available for retry', async () => {
+  for (const unavailable of [[], [{}]]) {
+    const delays = [];
+    const { request, extension, open, focused, notices } = sandbox((resume, ms) => {
+      delays.push(ms);
+      if (delays.length > 10) throw new Error('unbounded wait');
+      setImmediate(resume);
+    });
+    await request('first');
+    const available = extension.getViews;
+    extension.getViews = () => unavailable;
+    await request('second');
+    const total = delays.reduce((sum, delay) => sum + delay, 0);
+    assert.ok(total > 0 && total <= 1000 && delays.length <= 10);
+    assert.deepEqual([...open], [[1, 'first']]);
+    assert.deepEqual(focused, [1]);
+    assert.equal(notices.length, 1);
+    extension.getViews = available;
+    await request('second');
+    assert.deepEqual([...open], [[2, 'second']]);
+  }
+});
+
 test('a target change preserves an unsaved, saving or unavailable dialog until the user cancels', async () => {
-  for (const state of [() => [{ beginRenameSwitch: () => null }], () => [], () => [{}],
+  for (const state of [() => [{ beginRenameSwitch: () => null }],
     () => [{ beginRenameSwitch: () => () => {} }, {}],
     () => { throw new Error('view unavailable'); }]) {
     const { request, f2, click, open, focused, notices, extension, windows } = sandbox();

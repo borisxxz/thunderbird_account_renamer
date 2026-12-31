@@ -56,6 +56,19 @@ function openRenameWindow(kind, ref) {
   return opening;
 }
 
+async function lockRenameDialog(windowId) {
+  // windows.create can resolve before the view exists or has read its name.
+  // Only retry a missing hook. A refusal (draft, save or error) is final.
+  for (const delay of [0, 25, 50, 100, 200, 400]) {
+    if (delay) await new Promise(resolve => setTimeout(resolve, delay));
+    if (renameWindowId !== windowId) return null;
+    const views = messenger.extension.getViews({ windowId });
+    if (views.length > 1) return null;
+    if (views[0]?.beginRenameSwitch) return views[0].beginRenameSwitch();
+  }
+  return null;
+}
+
 async function focusOrCreateRenameWindow(kind, ref) {
   const targetKey = `${kind}:${ref}`;
   const windowId = renameWindowId;
@@ -64,8 +77,7 @@ async function focusOrCreateRenameWindow(kind, ref) {
     let unlock;
     if (switching) {
       try {
-        const views = await messenger.extension.getViews({ windowId });
-        if (renameWindowId === windowId && views.length === 1) unlock = views[0].beginRenameSwitch?.();
+        unlock = await lockRenameDialog(windowId);
       } catch { /* An unavailable view may still contain a draft. */ }
     }
     try {
@@ -95,7 +107,8 @@ async function focusOrCreateRenameWindow(kind, ref) {
     renameTargetKey = null;
   }
   const url = messenger.runtime.getURL(`rename.html?kind=${kind}&ref=${encodeURIComponent(ref)}`);
-  const win = await messenger.windows.create({ type: "popup", url, width: 460, height: 376 });
+  // Thunderbird 128 needs explicit permission for the popup's window.close().
+  const win = await messenger.windows.create({ type: "popup", url, width: 460, height: 376, allowScriptsToClose: true });
   renameWindowId = win.id;
   renameTargetKey = targetKey;
 }

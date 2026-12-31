@@ -35,7 +35,7 @@ Thunderbird 的扩展 API 对账户名称是**只读**的，附加组件商店�
 - 开发版在打开对话框和保存时都检查系统文件夹标记。若文件夹在编辑期间变成系统文件夹，插件会保留输入并阻止改名。此保护尚未包含在 0.0.6 中。
 - 在 Linux 版 Thunderbird 153.9.0 ESR 的独立配置中，已验证本地账户的中文名称在重启后保留，模拟发件身份未发生变化。
 - 开发版（0.0.6 尚未包含）只处理单个目标。F2 读取[文件夹面板的实际选中项](https://webextension-api.thunderbird.net/en/mv2/mailTabs.html#mail-tabs-get-selected-folders)，多选时会提示重新选择。右键按 Thunderbird [菜单目标](https://webextension-api.thunderbird.net/en/mv2/menus.html)判断，涉及多个文件夹时隐藏改名和复制操作。右键点击选区外的单个文件夹时仍可单独操作该项。
-- 开发版中，F2 和右键菜单共用一个改名窗口。未编辑时可直接切换目标。若有未保存的输入、正在保存或无法确认窗口状态，插件会保留原窗口并提示。请先保存或取消，再选择新目标。迟到的 F2 查询结果会被忽略。0.0.6 用户请在切换前先保存。
+- 开发版中，F2 和右键菜单共用一个改名窗口。快速切换时，插件会短暂等待弹窗读完原名。未编辑时可直接切换。正在选词、有未保存的输入、正在保存或仍无法确认状态时，插件会保留原窗口并提示。请先保存或取消，再选择新目标。迟到的 F2 查询结果会被忽略。0.0.6 用户请在切换前先保存。
 - 开发版中，未改动原名就点保存会直接关闭窗口，原名首尾的空格也会保留。取消只丢弃本次输入。若 Thunderbird 未确认写入，请先核对当前名称。需要恢复时，重新打开该目标并输入原名，插件不会自动回写旧值。
 
 ## 安装与双渠道自动更新
@@ -55,15 +55,27 @@ python test/package-check.py
 
 第一条命令运行离线模拟测试和升级清单检查。第二条命令使用 Python 3 和 npx 在临时目录按渠道分别打包，首次运行需下载 web-ext 8。脚本检查 ZIP 名称、XPI 内容、CRC、更新地址、插件 ID 和版本，退出后删除临时包。不会安装插件或操作真实邮箱。
 
+Windows 上可另行运行客户端验收。先从 [Mozilla 归档](https://archive.mozilla.org/pub/thunderbird/releases/) 获取可信的 Windows x64 客户端，核对摘要及签名，分别解压到测试目录。以下路径可换成一个或多个已解压的 `thunderbird.exe`。
+
+```powershell
+python -I -B test/thunderbird-check.py C:\QA\128\core\thunderbird.exe C:\QA\162\core\thunderbird.exe
+```
+
+脚本复用双渠道打包检查，每个客户端和渠道各用一份临时离线配置和一个[独立的 Windows 桌面](https://learn.microsoft.com/en-us/windows/win32/winstation/thread-connection-to-a-desktop)。测试期间不切换当前桌面。临时配置关闭启动推广和外部浏览器跳转。脚本通过本机回环连接控制无界面的 Thunderbird，只为测试子进程启用 [Marionette 应用界面访问](https://source.firefox.dev/docs/remote/Security.html)。
+
+安装前核对配置目录、邮件目录、构建号、离线状态和合成本地账户。多选和切换时核对通知接口是否成功及提示文字，桌面气泡是否显示取决于系统。重启后核对已安装的 XPI、中文名称和模拟发件身份。退出后清理临时配置和测试桌面。
+
 ### 已验证范围与待办
 
-开发版用合成账户和文件夹复测了重复选择、切换时保留输入、窗口关闭失败后恢复编辑，以及保存结果未确认时重试不会覆盖别处写入的名称。切换保护使用 [extension.getViews](https://webextension-api.thunderbird.net/en/mv2/extension.html) 查找本插件的改名窗口。聚焦或关闭失败时，通过 [windows.getAll](https://webextension-api.thunderbird.net/en/mv2/windows.html) 复核弹窗 ID。仍需在独立的 Thunderbird 128 和当前版本中验证窗口行为，尤其是输入新名称后切换目标、取消后重新打开，以及未编辑时直接切换。
+Windows x64 的 Thunderbird 128.0 ESR（简体中文）和 162.0（英文）均通过了 GitHub、CNB 两种本地开发包的安装、交互和重启检查。覆盖 F2 后立即右键另一目标、多选、保留草稿、取消重开、普通文件夹重名后重试、中文组合输入、连续回车、保存中切换及窄窗口 200% 缩放下的键盘焦点。开发包沿用当前版本号，以上修复尚未发布。
+
+开发版创建弹窗时显式设置 [allowScriptsToClose](https://webextension-api.thunderbird.net/en/mv2/windows.html)，修复了 128.0 上按 Esc、取消或保存后窗口仍然停留的问题。切换前通过 [extension.getViews](https://webextension-api.thunderbird.net/en/mv2/extension.html) 检查原窗。聚焦或关闭失败时通过 `windows.getAll` 复核窗口 ID。关闭失败恢复编辑和写入未确认时的重试保护另有离线模拟测试。
 
 2026 年 12 月 30 日复核了两个公网更新清单。两者都指向 0.0.6，两个渠道的 0.0.5 和 0.0.6 共四份 XPI 均与验收时记录的 SHA-256 相符。此检查直接下载文件，未触发 Thunderbird 的定时轮询。发布检查已增加对 `rename.html` 和 `rename.js` 的核验，两个渠道同时漏打弹窗文件或必需文件为空时也会阻止通过。可在 Linux 中执行 `python3 test/mirror-feed.test.py` 复测。
 
 Windows x64 的 [Thunderbird 153.9.0 ESR](https://github.com/borisxxz/thunderbird_account_doctor/actions/runs/52124615047) 和 [162.0](https://github.com/borisxxz/thunderbird_account_doctor/actions/runs/52124504966) 都通过了 GitHub、CNB 两个渠道的 0.0.6 新装、0.0.5 → 0.0.6 文件升级与重启检查。合成本地账户的中文名称在重启后保留，模拟发件身份未变。改名窗口发现名称冲突后保留了未保存的输入。按[体检仓库的共享验收说明](https://github.com/borisxxz/thunderbird_account_doctor/blob/main/test/windows/README.md)选择 `target=renamer` 可复测。
 
-- **桌面操作**。在独立配置中实际按 F2，使用中文输入法选词并按 Enter，再测试右键菜单和 Esc。核对选词时不会提前保存，同一目标只打开一个窗口。再按 F2 后立即右键重命名另一个账户或普通文件夹，确认新窗口不会被之前的查询结果替换。`test/window.test.mjs` 用逆序返回的模拟查询覆盖了这种情况。无界面验收没有操作实体键盘或系统输入法。
+- **实体键盘与系统输入法**。无界面验收使用 Gecko 合成按键、右键和输入法事件。仍需在独立配置里用真实中文输入法核对候选框中的 Enter 和 Esc，确认选词不会提前保存、取消选词不会关闭弹窗。再实际按 F2 后立即右键改另一目标，核对焦点和名称。
 - **服务器文件夹**。仅在专用 IMAP 测试账户中新建空文件夹，改名后等同步完成，在另一客户端核对名称。单独更改本地账户标签并复核发件姓名和地址，分开记录两种操作。
 - **公网定时更新**。每个渠道各用一份无邮箱配置，永久安装同渠道上一版 XPI，启用自动更新并等待客户端自行检查。记录来源、时间与重启后的版本。此次文件升级未覆盖公网定时轮询。
 

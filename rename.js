@@ -60,15 +60,8 @@ saveBtn.textContent = s("save");
 cancelBtn.textContent = s("cancel");
 
 let initialName;
+let composing = false;
 saveBtn.disabled = input.disabled = true;
-
-// Prevent an edit between checking the draft and completing windows.remove.
-// The background can release the controls on failure without reading the draft.
-window.beginRenameSwitch = () => {
-  if (initialName === undefined || saveBtn.disabled || input.value !== initialName) return null;
-  input.disabled = saveBtn.disabled = true;
-  return () => { input.disabled = saveBtn.disabled = false; };
-};
 
 async function readFolderName() {
   const folder = await messenger.folders.get(ref);
@@ -100,16 +93,31 @@ async function readFolderName() {
     errorEl.textContent = String(error?.message || error);
     cancelBtn.focus();
   }
+
+  // Publish the hook only once loading has settled. Freeze a clean input until
+  // windows.remove completes, without exposing the draft to the background.
+  window.beginRenameSwitch = () => {
+    if (initialName === undefined || composing || saveBtn.disabled || input.value !== initialName) return null;
+    input.disabled = saveBtn.disabled = true;
+    return () => { input.disabled = saveBtn.disabled = false; };
+  };
 })();
 
+function focusAfterError() {
+  input.focus();
+  // Reveal the message, keeping the field visible even for a very long error.
+  errorEl.scrollIntoView({ block: "nearest" });
+  input.scrollIntoView({ block: "nearest" });
+}
+
 async function save() {
-  if (saveBtn.disabled || initialName === undefined) return;
+  if (composing || saveBtn.disabled || initialName === undefined) return;
   const value = input.value.trim();
   errorEl.textContent = "";
   if (!value) {
     input.setAttribute("aria-invalid", "true");
     errorEl.textContent = s("emptyError");
-    input.focus();
+    focusAfterError();
     return;
   }
   if (input.value === initialName || value === initialName) {
@@ -137,18 +145,26 @@ async function save() {
     }
     saveBtn.textContent = s("save");
     saveBtn.disabled = input.disabled = cancelBtn.disabled = false;
-    input.focus();
+    focusAfterError();
   }
 }
 
 saveBtn.addEventListener("click", save);
 cancelBtn.addEventListener("click", () => window.close());
+input.addEventListener("compositionstart", () => { composing = true; });
+input.addEventListener("compositionend", () => { composing = false; });
 input.addEventListener("input", () => {
   input.removeAttribute("aria-invalid");
   errorEl.textContent = "";
 });
+// At high zoom Gecko can leave a partially visible button clipped after Tab.
+document.addEventListener("focusin", ({ target }) => {
+  if (target.matches("input:focus-visible, button:focus-visible")) {
+    target.scrollIntoView({ block: "nearest" });
+  }
+});
 document.addEventListener("keydown", (e) => {
-  if (e.key === "Escape" && !e.isComposing && e.keyCode !== 229 && !cancelBtn.disabled) window.close();
+  if (e.key === "Escape" && !composing && !e.isComposing && e.keyCode !== 229 && !cancelBtn.disabled) window.close();
 });
 input.addEventListener("keydown", (e) => {
   if (e.isComposing || e.keyCode === 229 || input.disabled) return;

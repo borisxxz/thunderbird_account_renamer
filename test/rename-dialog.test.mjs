@@ -11,6 +11,7 @@ function dialog({ language = 'en', getAccount = async () => ({ name: 'Old' }), r
   const controls = {};
   for (const id of ['name-input', 'save', 'cancel', 'error', 'label', 'heading', 'scope', 'current-label', 'current', 'original']) {
     controls[id] = { value: '', textContent: '', focus() { this.focused = true; }, select() {},
+      scrollIntoView(options) { this.scrolled = options.block; },
       setAttribute(key, value) { this[key] = value; }, removeAttribute(key) { delete this[key]; },
       addEventListener(key, cb) { this[key] = cb; } };
   }
@@ -35,7 +36,7 @@ function dialog({ language = 'en', getAccount = async () => ({ name: 'Old' }), r
 
 test('switching freezes a clean dialog until a failed close releases it', async () => {
   const app = dialog();
-  assert.equal(app.popup.beginRenameSwitch(), null);
+  assert.equal(app.popup.beginRenameSwitch, undefined);
   await tick();
   const unlock = app.popup.beginRenameSwitch();
   assert.equal(app.input.disabled, true);
@@ -49,6 +50,27 @@ test('switching freezes a clean dialog until a failed close releases it', async 
   app.input.value = 'New';
   await app.save.click();
   assert.deepEqual(app.calls, [['id-a', 'New', 'Old']]);
+});
+
+test('IME composition can start before the input value changes', async () => {
+  const app = dialog();
+  await tick();
+  app.input.compositionstart();
+  assert.equal(app.popup.beginRenameSwitch(), null);
+  assert.equal(app.input.disabled, false);
+  app.input.value = 'ni';
+  app.input.keydown({ key: 'Enter' });
+  app.document.keydown({ key: 'Escape' });
+  await app.save.click();
+  assert.equal(app.closed(), false);
+  assert.deepEqual(app.calls, []);
+  app.input.value = '你好';
+  app.input.compositionend();
+  assert.equal(app.popup.beginRenameSwitch(), null);
+  app.input.keydown({ key: 'Enter' });
+  await tick();
+  assert.deepEqual(app.calls, [['id-a', '你好', 'Old']]);
+  assert.equal(app.closed(), true);
 });
 
 test('switching preserves edits and pending writes, and cancel never rolls back', async () => {
@@ -222,6 +244,8 @@ test('empty name is marked invalid until edited and a failed write restores keyb
   assert.equal(app.calls.length, 0);
   assert.equal(app.input['aria-invalid'], 'true');
   assert.ok(app.input.focused);
+  assert.equal(app.error.scrolled, 'nearest');
+  assert.equal(app.input.scrolled, 'nearest');
   app.input.value = 'new';
   app.input.input();
   assert.equal(app.input['aria-invalid'], undefined);
@@ -240,6 +264,7 @@ test('Escape works after a failed load and respects IME cancellation', async () 
   const app = dialog({ getAccount: async () => { throw new Error('missing'); } });
   await tick();
   assert.equal(app.original.hidden, true);
+  assert.equal(app.popup.beginRenameSwitch(), null);
   assert.ok(app.cancel.focused);
   app.document.keydown({ key: 'Escape', isComposing: true });
   app.document.keydown({ key: 'Escape', keyCode: 229 });
