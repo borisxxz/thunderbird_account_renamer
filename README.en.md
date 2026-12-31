@@ -14,11 +14,13 @@ Thunderbird's WebExtension API is read-only for account names, so no store add-o
 
 ## Features
 
+Use the folder pane on the left of Thunderbird's main window. To use the context menu, right-click the target row and open the **Account F2 Renamer** submenu.
+
 | Action | How |
 |---|---|
-| **Rename account name** | Select any folder of the account, press **F2**; or right-click → Rename account (F2) |
-| Rename folder | Right-click a folder → Rename folder (hidden for system folders like Inbox) |
-| Copy email address | Right-click any account/folder → Copy email address (clipboard + notification) |
+| **Rename account** | Select any folder under the account and press **F2**, or choose **Rename account (F2)** from the submenu. The dialog shows the current account name. |
+| Rename folder | Right-click the folder and choose **Rename folder** from the submenu. This item is hidden for system folders such as Inbox. |
+| Copy email address | Right-click the account or folder and choose **Copy email address** from the submenu. A notification confirms the copy. |
 
 **Enter** saves, **Esc** cancels; rebind the key under Add-ons → Manage Extension Shortcuts.
 
@@ -63,6 +65,18 @@ This runs the packaging checks and starts headless Thunderbird with a separate t
 
 Before installation, the script verifies the profile and mail paths, build ID, offline status and synthetic local account. It checks notification API completion and message text for selection and switching errors. The operating system controls whether notifications appear on screen. After restarting it checks the installed XPI, Chinese names and test sender identity. It removes the temporary profiles and test desktops on exit.
 
+### Physical keyboard and system IME checks
+
+```powershell
+python -I -B test/thunderbird-check.py --manual C:\QA\128\core\thunderbird.exe C:\QA\162\core\thunderbird.exe
+```
+
+`--manual` prepares an offline profile per client with the GitHub build from the current source. After the headless setup process exits, a window opens on your desktop with Marionette disabled. Use only the synthetic account `Synthetic Local`. Do not add a mailbox. Closing the window removes the test profile before the next client opens. The `setup OK` message confirms setup only. The tester records the keyboard results.
+
+1. Expand `Synthetic Local`, select `Alpha` and press F2. Check that the current name is `Synthetic Local`. Try Esc and Enter separately with a Chinese IME candidate list open. The dialog should stay open and the account name should stay unchanged.
+2. Finish composition, enter a new name and press Enter twice quickly. The dialog should close once and the account label should change. All three folder names should stay unchanged.
+3. Select `Alpha`, press F2 and immediately right-click `Beta` in the folder pane. Choose **Account F2 Renamer → Rename folder**. Check that the current name is `Beta` and the text field has focus. Press Esc to cancel. Repeat with an unsaved draft in the F2 dialog. The original dialog should keep the draft.
+
 ### Scheduled public updates and in-place installs
 
 Both commands download published XPIs from GitHub and CNB. Add `--channel github` or `--channel cnb` to test one channel.
@@ -89,7 +103,8 @@ The release validator rejects missing or empty required files, including `rename
 
 On Windows x64, [Thunderbird 153.9.0 ESR](https://github.com/borisxxz/thunderbird_account_doctor/actions/runs/52124615047) and [162.0](https://github.com/borisxxz/thunderbird_account_doctor/actions/runs/52124504966) passed fresh installation of 0.0.6, in-place file upgrades from 0.0.5 and restarts on both GitHub and CNB channels. A synthetic local account retained its Chinese label and sender identity after restart. The dialog kept unsaved input on a name conflict. To repeat the tests, select `target=renamer` in the [shared Account Doctor workflow](https://github.com/borisxxz/thunderbird_account_doctor/blob/main/test/windows/README.md).
 
-- **Physical keyboard and system IME.** The headless checks use Gecko to synthesize key, context menu and composition events. In a separate profile, use a real Chinese IME to verify that Enter selects a candidate without saving and Esc dismisses the candidate list without closing the dialog. Press F2 and immediately use the context menu on another target to check the name and focus.
+- **Keyboard and IME.** Manual checks with WeChat Input in isolated Windows profiles confirmed Chinese text entry on 128.0 and 162.0. On 162.0 they also covered Esc and Enter with the candidate list open, repeated Enter and folder renaming. Separate tests used Gecko events for account writes, rapid switching and draft protection.
+- **Simultaneous F2 and right-click.** In Windows GUI tests, the context menu sometimes closed when the account dialog took focus. The dialog still targets the account. To rename a folder, right-click it again, choose **Rename folder** and check the current name before saving.
 - **Server folders.** In a dedicated IMAP test account, rename an empty test folder and verify the synced name in another client. Separately change the local account label and compare the sender name and address.
 
 ### Publishing and recovery

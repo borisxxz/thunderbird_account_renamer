@@ -76,6 +76,13 @@ async function run() {
   const { ExtensionParent } = ChromeUtils.importESModule("resource://gre/modules/ExtensionParent.sys.mjs");
   const extension = await wait(() => ExtensionParent.GlobalManager.getExtension(options.id));
   const bg = await wait(() => [...extension.views].find(v => v.viewType === "background")?.xulBrowser);
+  if (options.step === "setup") {
+    mark("prepare keyboard test");
+    const account = pane.folderPane.getRowForFolder(root);
+    if (account.classList.contains("collapsed")) pane.folderTree.expandRow(account);
+    pane.folderTree.focus();
+    return;
+  }
   const events = { document: main.document, navigator: main.navigator, KeyboardEvent: main.KeyboardEvent,
     Ci, Cc, Cu, ChromeUtils, Services };
   events.window = events;
@@ -140,11 +147,23 @@ async function run() {
     events.synthesizeMouseAtCenter(row(name).querySelector(".name"), { type: "contextmenu", button: 2 }, pane);
     await wait(() => menu.state === "open");
   }
-  async function renameFolder(name) {
+  async function renameFolder(name, { clickSubmenu = false } = {}) {
     await contextMenu(name);
     const item = await wait(() => menu.querySelector('menuitem[id$="-_rename-folder"]'));
-    item.doCommand();
-    menu.hidePopup();
+    if (!clickSubmenu) {
+      // Keep the rapid switch test independent of submenu animation time.
+      item.doCommand();
+      menu.hidePopup();
+      return;
+    }
+    const submenu = item.parentElement;
+    const group = submenu.parentElement;
+    check(group.label === "Account F2 Renamer" && !group.hidden && !group.disabled);
+    check(!item.hidden && !item.disabled);
+    group.open = true;
+    await wait(() => submenu.state === "open" && item.getBoundingClientRect().width > 0);
+    events.synthesizeMouseAtCenter(item, {}, pane);
+    await wait(() => menu.state === "closed");
   }
   if (restarted) {
     mark("reopen after restart");
@@ -257,7 +276,7 @@ async function run() {
   check(server.prettyName === "Synthetic Local");
 
   mark("duplicate folder name and retry");
-  await renameFolder("Beta");
+  await renameFolder("Beta", { clickSubmenu: true });
   await ready("Beta");
   await edit("Alpha");
   key("RETURN");

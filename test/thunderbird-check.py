@@ -67,8 +67,7 @@ def client_env(home):
     env = {key: os.environ[key] for key in keys if key in os.environ}
     win = env["SYSTEMROOT"]
     env.update(PATH=win + r"\System32;" + win, HOME=str(home), USERPROFILE=str(home),
-               MOZ_NO_REMOTE="1", MOZ_HEADLESS="1", MOZ_CRASHREPORTER_DISABLE="1",
-               MOZ_REMOTE_ALLOW_SYSTEM_ACCESS="1")
+               MOZ_NO_REMOTE="1", MOZ_CRASHREPORTER_DISABLE="1")
     for key, folder in (("APPDATA", "roaming"), ("LOCALAPPDATA", "local"),
                         ("TEMP", "tmp"), ("TMP", "tmp"), ("ProgramData", "data"),
                         ("ALLUSERSPROFILE", "data"), ("PUBLIC", "public")):
@@ -123,9 +122,11 @@ def session(exe, profile, desktop, *, scheduled=False):
     port = profile / "MarionetteActivePort"
     port.unlink(missing_ok=True)
     args = [exe, "-no-remote", "-headless", "-offline", "-profile", profile, "-marionette"]
+    env = client_env(profile.parent)
+    env.update(MOZ_HEADLESS="1", MOZ_REMOTE_ALLOW_SYSTEM_ACCESS="1")
     log = profile.parent / "client.log"
     with log.open("wb") as output:
-        proc = subprocess.Popen(args, cwd=profile.parent, env=client_env(profile.parent),
+        proc = subprocess.Popen(args, cwd=profile.parent, env=env,
                                 creationflags=subprocess.CREATE_NO_WINDOW, startupinfo=desktop,
                                 stdin=subprocess.DEVNULL,
                                 stdout=output, stderr=subprocess.DEVNULL)
@@ -173,11 +174,44 @@ def session(exe, profile, desktop, *, scheduled=False):
             proc.wait(timeout=20)
 
 
-def verify(exe, app, asset, addon_id, *, baseline=None):
+@contextmanager
+def client_workspace():
+    work = TemporaryDirectory(prefix="renamer-test-")
+    try:
+        yield Path(work.name)
+    finally:
+        # A Windows helper may hold the working directory briefly after GUI exit.
+        deadline = time.monotonic() + 10
+        while True:
+            try:
+                work.cleanup()
+                break
+            except PermissionError as exc:
+                if getattr(exc, "winerror", None) != 32 or time.monotonic() >= deadline:
+                    raise
+                time.sleep(0.25)
+
+
+def manual_window(exe, profile):
+    # The setup process has exited. Run the visible client without automation access.
+    (profile / "user.js").write_text(
+        'user_pref("marionette.enabled", false);\n'
+        'user_pref("devtools.debugger.remote-enabled", false);\n'
+        'user_pref("extensions.update.enabled", false);\n', encoding="ascii")
+    print("  Select Alpha and press F2 to test the account name. Right-click Beta for the folder menu.\n"
+          "  Use the test profile only. Close its window when done. The profile will be deleted.", flush=True)
+    subprocess.run([exe, "-no-remote", "-offline", "-profile", profile],
+                   cwd=profile.parent, env=client_env(profile.parent), check=True,
+                   stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    print("  Window closed. Record keyboard and IME results manually.", flush=True)
+
+
+def verify(exe, app, asset, addon_id, *, baseline=None, manual=False):
+    require(not (manual and baseline), "Manual checks require a fresh profile")
     print(f"Thunderbird {app['Version']} ({app['BuildID']}) / {asset.name}", flush=True)
     script = (HERE / "thunderbird-scenario.js").read_text(encoding="utf8")
-    with TemporaryDirectory(prefix="renamer-test-") as directory, test_desktop(Path(directory).name) as desktop:
-        profile = Path(directory).resolve() / "profile"
+    with client_workspace() as directory, test_desktop(directory.name) as desktop:
+        profile = directory.resolve() / "profile"
         (profile / "Mail" / "Local Folders").mkdir(parents=True)
         # Seed the account only on first launch so restart tests the persisted name.
         (profile / "prefs.js").write_text("".join(
@@ -185,6 +219,8 @@ def verify(exe, app, asset, addon_id, *, baseline=None):
         ), encoding="ascii")
         args = dict(profile=str(profile), build=app["BuildID"], id=addon_id, upgrade=bool(baseline))
         phases = ("baseline", "install", "restart") if baseline else ("install", "restart")
+        if manual:
+            phases = ("setup",)
         xpi = profile / "extensions" / (addon_id + ".xpi")
         for phase in phases:
             with session(exe, profile, desktop) as command:
@@ -206,6 +242,8 @@ def verify(exe, app, asset, addon_id, *, baseline=None):
                 require(xpi.read_bytes() == expected.read_bytes(), "Installed XPI differs from build")
                 inspect(phase)
             print(f"  {phase} OK", flush=True)
+        if manual:
+            manual_window(exe, profile)
 
 
 def read_clients(paths):
@@ -224,11 +262,17 @@ def read_clients(paths):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("client", type=Path, nargs="+", help="Path to an extracted thunderbird.exe")
-    clients = read_clients(parser.parse_args().client)
+    parser.add_argument("--manual", action="store_true",
+                        help="Open one disposable offline window per client for physical keyboard and IME checks")
+    args = parser.parse_args()
+    clients = read_clients(args.client)
     packages = runpy.run_path(str(HERE / "package-check.py"))["verified_packages"]
     for asset, addon_id in packages():
         for exe, app in clients.items():
-            verify(exe, app, asset, addon_id)
+            verify(exe, app, asset, addon_id, manual=args.manual)
+        # Both packages have identical UI code. Do not ask for duplicate manual runs.
+        if args.manual:
+            break
 
 
 if __name__ == "__main__":
