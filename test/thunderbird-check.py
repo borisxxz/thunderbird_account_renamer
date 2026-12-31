@@ -10,7 +10,7 @@ import runpy
 import socket
 import subprocess
 import sys
-from tempfile import TemporaryDirectory
+from tempfile import TemporaryDirectory, TemporaryFile
 import time
 
 HERE = Path(__file__).resolve().parent
@@ -111,7 +111,7 @@ def test_desktop(name):
 
 
 @contextmanager
-def session(exe, profile, desktop, *, scheduled=False):
+def session(exe, profile, desktop, *, scheduled=False, private_gui=False):
     # Thunderbird saves its chosen port in prefs.js. Request a fresh port on restart.
     startup = 'user_pref("marionette.port", 0);\n'
     if scheduled:
@@ -121,15 +121,29 @@ def session(exe, profile, desktop, *, scheduled=False):
     (profile / "user.js").write_text(startup, encoding="ascii")
     port = profile / "MarionetteActivePort"
     port.unlink(missing_ok=True)
-    args = [exe, "-no-remote", "-headless", "-offline", "-profile", profile, "-marionette"]
+    args = [exe, "-no-remote", "-offline", "-profile", profile, "-marionette"]
     env = client_env(profile.parent)
-    env.update(MOZ_HEADLESS="1", MOZ_REMOTE_ALLOW_SYSTEM_ACCESS="1")
-    log = profile.parent / "client.log"
-    with log.open("wb") as output:
-        proc = subprocess.Popen(args, cwd=profile.parent, env=env,
+    env["MOZ_REMOTE_ALLOW_SYSTEM_ACCESS"] = "1"
+    if private_gui:
+        require(desktop and desktop.lpAttributeList.get("handle_list"),
+                "Windowed automation requires an isolated desktop")
+    else:
+        args.insert(2, "-headless")
+        env["MOZ_HEADLESS"] = "1"
+    # A GUI helper can outlive Thunderbird and inherit both stdout and the
+    # working directory. Neither should keep the disposable profile in use.
+    cwd = Path(exe).parent if private_gui else profile.parent
+    with TemporaryFile() as output:
+        proc = subprocess.Popen(args, cwd=cwd, env=env,
                                 creationflags=subprocess.CREATE_NO_WINDOW, startupinfo=desktop,
                                 stdin=subprocess.DEVNULL,
                                 stdout=output, stderr=subprocess.DEVNULL)
+        with marionette_session(proc, port, output) as command:
+            yield command
+
+
+@contextmanager
+def marionette_session(proc, port, output):
     try:
         deadline = time.monotonic() + 60
         while proc.poll() is None and time.monotonic() < deadline:
@@ -155,10 +169,12 @@ def session(exe, profile, desktop, *, scheduled=False):
                         raise RuntimeError(error["error"])
                 except (OSError, RuntimeError) as exc:
                     # Report only our last stage, never the client's raw output.
-                    stages = [line.split(" ", 1)[1] for line in
-                              log.read_text(encoding="utf8", errors="replace").splitlines()
-                              if line.startswith("RENAMER-STAGE ")]
-                    last = stages[-1] if stages else "startup"
+                    last = "startup"
+                    prefix = b"RENAMER-STAGE "
+                    output.seek(0)
+                    for line in output:
+                        if line.startswith(prefix):
+                            last = line[len(prefix):].decode("utf8", errors="replace").strip()
                     raise RuntimeError(f"{name} failed at {last}: {exc}") from exc
                 return result.get("value", result) if isinstance(result, dict) else result
 
@@ -206,8 +222,9 @@ def manual_window(exe, profile):
     print("  Window closed. Record keyboard and IME results manually.", flush=True)
 
 
-def verify(exe, app, asset, addon_id, *, baseline=None, manual=False):
+def verify(exe, app, asset, addon_id, *, baseline=None, manual=False, private_gui=False):
     require(not (manual and baseline), "Manual checks require a fresh profile")
+    require(not (manual and private_gui), "Manual and automated window checks are separate modes")
     print(f"Thunderbird {app['Version']} ({app['BuildID']}) / {asset.name}", flush=True)
     script = (HERE / "thunderbird-scenario.js").read_text(encoding="utf8")
     with client_workspace() as directory, test_desktop(directory.name) as desktop:
@@ -223,7 +240,7 @@ def verify(exe, app, asset, addon_id, *, baseline=None, manual=False):
             phases = ("setup",)
         xpi = profile / "extensions" / (addon_id + ".xpi")
         for phase in phases:
-            with session(exe, profile, desktop) as command:
+            with session(exe, profile, desktop, private_gui=private_gui) as command:
                 def inspect(step):
                     result = command("WebDriver:ExecuteAsyncScript", {
                         "script": script, "args": [dict(args, step=step)], "newSandbox": True,
@@ -262,14 +279,17 @@ def read_clients(paths):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("client", type=Path, nargs="+", help="Path to an extracted thunderbird.exe")
-    parser.add_argument("--manual", action="store_true",
-                        help="Open one disposable offline window per client for physical keyboard and IME checks")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--private-gui", action="store_true",
+                      help="Run the automated checks with native windows on an isolated Windows desktop")
+    mode.add_argument("--manual", action="store_true",
+                      help="Open one disposable offline window per client for physical keyboard and IME checks")
     args = parser.parse_args()
     clients = read_clients(args.client)
     packages = runpy.run_path(str(HERE / "package-check.py"))["verified_packages"]
     for asset, addon_id in packages():
         for exe, app in clients.items():
-            verify(exe, app, asset, addon_id, manual=args.manual)
+            verify(exe, app, asset, addon_id, manual=args.manual, private_gui=args.private_gui)
         # Both packages have identical UI code. Do not ask for duplicate manual runs.
         if args.manual:
             break

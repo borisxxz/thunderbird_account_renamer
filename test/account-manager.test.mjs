@@ -10,16 +10,21 @@ const implSource = fs.readFileSync(path.join(root, 'api', 'AccountManager', 'imp
 
 class ExtensionError extends Error {}
 
-function loadApi(accounts) {
+function loadApi(accounts, { extension, ExtensionSupport } = {}) {
   const ctx = {
     ExtensionCommon: {
       ExtensionAPI: class {},
+      EventManager: class {
+        constructor(options) { this.options = options; }
+        api() { return this.options; }
+      },
     },
     ChromeUtils: {
       importESModule(url) {
         if (url === 'resource://gre/modules/ExtensionUtils.sys.mjs') {
           return { ExtensionUtils: { ExtensionError } };
         }
+        if (url === 'resource:///modules/ExtensionSupport.sys.mjs') return { ExtensionSupport };
         assert.equal(url, 'resource:///modules/MailServices.sys.mjs');
         return {
           MailServices: {
@@ -32,8 +37,70 @@ function loadApi(accounts) {
     },
   };
   vm.runInNewContext(implSource, ctx);
-  return new ctx.AccountManager().getAPI({}).AccountManager;
+  return new ctx.AccountManager().getAPI({ extension }).AccountManager;
 }
+
+test('the folder press event exposes only the window ID and detaches on unload and extension shutdown', () => {
+  const [schema] = JSON.parse(fs.readFileSync(path.join(root, 'api', 'AccountManager', 'schema.json')));
+  const event = schema.events.find(e => e.name === 'onFolderContextStart');
+  assert.deepEqual(event.parameters, [{ name: 'windowId', type: 'integer' }]);
+  const extension = { id: 'fixture', windowManager: { getWrapper: win => ({ id: win.id }) } };
+  const listeners = new Map(), calls = [];
+  const makeWindow = id => ({
+    id,
+    addEventListener(type, handle, options) {
+      assert.equal(type, 'mousedown');
+      assert.ok(options.capture && options.passive);
+      listeners.set(this, handle);
+    },
+    removeEventListener(type, handle, capture) {
+      assert.equal(type, 'mousedown');
+      assert.equal(capture, true);
+      assert.equal(listeners.get(this), handle);
+      listeners.delete(this);
+    },
+  });
+  const first = makeWindow(12), second = makeWindow(34);
+  let hook, registered;
+  const ExtensionSupport = {
+    openWindows: new Set([first]),
+    registerWindowListener(id, options) {
+      registered = id;
+      hook = options;
+      assert.deepEqual([...hook.chromeURLs], ['chrome://messenger/content/messenger.xhtml']);
+      hook.onLoadWindow(first);
+      return true;
+    },
+    unregisterWindowListener(id) {
+      assert.ok(registered && registered === id);
+      assert.equal(listeners.size, 0);
+      registered = null;
+    },
+  };
+  const { onFolderContextStart } = loadApi({}, { extension, ExtensionSupport });
+  const stop = onFolderContextStart.register({ async: (...args) => calls.push(args) });
+  ExtensionSupport.openWindows.add(second);
+  hook.onLoadWindow(second);
+  const originalTarget = {
+    ownerDocument: { documentURI: 'about:3pane' },
+    closest: selector => selector === '#folderTree li[is="folder-tree-row"]',
+  };
+  const press = (win, overrides = {}) => listeners.get(win)({
+    currentTarget: win, originalTarget, button: 2, isTrusted: true, ...overrides,
+  });
+  press(first, { button: 0 });
+  press(first, { isTrusted: false });
+  press(first, { originalTarget: { ...originalTarget, ownerDocument: { documentURI: 'about:message' } } });
+  press(first, { originalTarget: { ...originalTarget, closest: () => null } });
+  press(first);
+  press(second);
+  assert.deepEqual(calls, [[12], [34]]);
+  hook.onUnloadWindow(first);
+  ExtensionSupport.openWindows.delete(first);
+  assert.deepEqual([...listeners.keys()], [second]);
+  stop();
+  assert.equal(registered, null);
+});
 
 test('uses a Thunderbird ExtensionError so the dialog can explain a stale edit', async () => {
   const server = { prettyName: 'New' };

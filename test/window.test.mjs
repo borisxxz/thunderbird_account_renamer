@@ -6,10 +6,11 @@ import vm from 'node:vm';
 const source = readFileSync(new URL('../background.js', import.meta.url), 'utf8');
 
 function sandbox(schedule = setImmediate) {
-  let click, shown, command, removed, nextId = 1;
+  let click, shown, command, removed, contextStart, nextId = 1;
   const open = new Map(), focused = [], notices = [];
   const visible = {}, copied = [];
   const messenger = {
+    AccountManager: { onFolderContextStart: { addListener(fn) { contextStart = fn; } } },
     extension: { getViews: () => [{ beginRenameSwitch: () => () => {} }] },
     commands: { onCommand: { addListener(fn) { command = fn; } } },
     mailTabs: {},
@@ -37,11 +38,12 @@ function sandbox(schedule = setImmediate) {
   vm.runInNewContext(source, { messenger, setTimeout: schedule,
     navigator: { language: 'en', clipboard: { async writeText(value) { copied.push(value); } } } });
   const request = accountId => click({ menuItemId: 'rename-account', folders: [{ accountId }] });
-  const f2 = query => {
+  const f2 = (query, windowId = 7) => {
     messenger.mailTabs.getSelectedFolders = query;
-    return command('rename-account');
+    return command('rename-account', { windowId, id: 42 });
   };
   return { request, f2, click, shown, visible, copied, mailTabs: messenger.mailTabs, open, focused, notices,
+    contextStart: windowId => contextStart?.(windowId),
     windows: messenger.windows, extension: messenger.extension };
 }
 
@@ -219,6 +221,85 @@ test('a delayed F2 lookup cannot close a newer account or folder dialog', async 
   }
 });
 
+test('a folder right-click cancels the pending F2 only in its own window, even if the menu is dismissed', async () => {
+  const { f2, contextStart, open, notices, focused } = sandbox();
+  let finish;
+  const pending = f2(() => new Promise(resolve => { finish = resolve; }));
+  contextStart(7);
+  finish([{ accountId: 'stale' }]);
+  await pending;
+  assert.deepEqual([...open], []);
+  const retry = f2(async () => [{ accountId: 'current' }]);
+  contextStart(8);
+  await retry;
+  assert.deepEqual([...open], [[1, 'current']]);
+  assert.deepEqual(focused, []);
+  assert.deepEqual(notices, []);
+});
+
+test('a folder menu can cancel a queued F2 before it focuses an existing dialog', async () => {
+  const { f2, request, windows, contextStart, open, focused, notices } = sandbox();
+  const create = windows.create;
+  let resume;
+  windows.create = options => new Promise(resolve => { resume = () => resolve(create(options)); });
+  const opening = request('account');
+  const queued = f2(async () => [{ accountId: 'account' }]);
+  await new Promise(setImmediate);
+  contextStart(7);
+  resume();
+  await Promise.all([opening, queued]);
+  assert.deepEqual([...open], [[1, 'account']]);
+  assert.deepEqual(focused, []);
+  assert.deepEqual(notices, []);
+});
+
+test('only a folder menu in the F2 window suppresses a late lookup error', async () => {
+  const { f2, shown, notices, open } = sandbox();
+  const fail = async () => { throw new Error('selection failed'); };
+  for (const [context, windowId] of [['message_list', 7], ['folder_pane', 8], ['folder_pane', 7]]) {
+    const pending = f2(fail);
+    await shown({ contexts: [context] }, { windowId });
+    await pending;
+  }
+  assert.deepEqual(notices, ['selection failed', 'selection failed']);
+  assert.deepEqual([...open], []);
+});
+
+test('an interrupted F2 switch releases the original dialog without closing or focusing it', async () => {
+  const { f2, request, contextStart, extension, open, focused, notices } = sandbox();
+  await request('original');
+  let locked = false;
+  extension.getViews = () => [{ beginRenameSwitch() {
+    locked = true;
+    contextStart(7);
+    return () => { locked = false; };
+  } }];
+  await f2(async () => [{ accountId: 'other' }]);
+  assert.equal(locked, false);
+  assert.deepEqual([...open], [[1, 'original']]);
+  assert.deepEqual(focused, []);
+  assert.deepEqual(notices, []);
+});
+
+test('a superseded F2 stops waiting for a loading view and leaves the queue available', async () => {
+  const { f2, request, contextStart, extension, open, focused, notices } = sandbox(resume => {
+    contextStart(7);
+    setImmediate(resume);
+  });
+  await request('original');
+  const available = extension.getViews;
+  let probes = 0;
+  extension.getViews = () => { probes++; return []; };
+  await f2(async () => [{ accountId: 'other' }]);
+  assert.equal(probes, 1);
+  assert.deepEqual([...open], [[1, 'original']]);
+  assert.deepEqual(focused, []);
+  assert.deepEqual(notices, []);
+  extension.getViews = available;
+  await request('next');
+  assert.deepEqual([...open], [[2, 'next']]);
+});
+
 test('two F2 queries resolving in reverse order keep the last requested account', async () => {
   const { f2, open, focused } = sandbox();
   let finish;
@@ -258,7 +339,10 @@ test('F2 uses the actual selection and preserves the dialog on ambiguous or fail
   const { f2, mailTabs, open, notices } = sandbox();
   mailTabs.query = async () => [{ displayedFolder: { accountId: 'wrong' } }];
   const selected = { accountId: 'chosen' };
-  await f2(async () => [selected]);
+  await f2(async tabId => {
+    assert.equal(tabId, 42);
+    return [selected];
+  });
   assert.deepEqual([...open], [[1, 'chosen']]);
   for (const folders of [[], [{}], [selected, { accountId: 'other' }]]) {
     await f2(async () => folders);

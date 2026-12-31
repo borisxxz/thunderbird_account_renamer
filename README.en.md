@@ -61,7 +61,9 @@ For optional Windows acceptance testing, download Windows x64 builds from the [M
 python -I -B test/thunderbird-check.py C:\QA\128\core\thunderbird.exe C:\QA\162\core\thunderbird.exe
 ```
 
-This runs the packaging checks and starts headless Thunderbird with a separate temporary offline profile and [Windows desktop](https://learn.microsoft.com/en-us/windows/win32/winstation/thread-connection-to-a-desktop) per client and channel. Your desktop stays active. The test profiles disable startup promotions and external browser launches. The script connects over loopback and enables [Marionette browser UI access](https://source.firefox.dev/docs/remote/Security.html) only for the test processes.
+This runs the packaging checks and starts Thunderbird with a separate temporary offline profile and [Windows desktop](https://learn.microsoft.com/en-us/windows/win32/winstation/thread-connection-to-a-desktop) per client and channel. Your desktop stays active. The test profiles disable startup promotions and external browser launches. The script connects over loopback and enables [Marionette browser UI access](https://source.firefox.dev/docs/remote/Security.html) only for the test processes.
+
+The default run is headless. To check focus changes between native windows and menus, add `--private-gui` after the script name. The automated test uses windows on the isolated desktop to hold the right mouse button, dismiss the menu and retry F2. No manual input is needed.
 
 Before installation, the script verifies the profile and mail paths, build ID, offline status and synthetic local account. It checks notification API completion and message text for selection and switching errors. The operating system controls whether notifications appear on screen. After restarting it checks the installed XPI, Chinese names and test sender identity. It removes the temporary profiles and test desktops on exit.
 
@@ -104,7 +106,7 @@ The release validator rejects missing or empty required files, including `rename
 On Windows x64, [Thunderbird 153.9.0 ESR](https://github.com/borisxxz/thunderbird_account_doctor/actions/runs/52124615047) and [162.0](https://github.com/borisxxz/thunderbird_account_doctor/actions/runs/52124504966) passed fresh installation of 0.0.6, in-place file upgrades from 0.0.5 and restarts on both GitHub and CNB channels. A synthetic local account retained its Chinese label and sender identity after restart. The dialog kept unsaved input on a name conflict. To repeat the tests, select `target=renamer` in the [shared Account Doctor workflow](https://github.com/borisxxz/thunderbird_account_doctor/blob/main/test/windows/README.md).
 
 - **Keyboard and IME.** Manual checks with WeChat Input in isolated Windows profiles confirmed Chinese text entry on 128.0 and 162.0. On 162.0 they also covered Esc and Enter with the candidate list open, repeated Enter and folder renaming. Separate tests used Gecko events for account writes, rapid switching and draft protection.
-- **Simultaneous F2 and right-click.** In Windows GUI tests, the context menu sometimes closed when the account dialog took focus. The dialog still targets the account. To rename a folder, right-click it again, choose **Rename folder** and check the current name before saving.
+- **Right-clicking just after F2.** In development builds, right-clicking a folder row in the same window cancels F2 while it is reading the selection or waiting to open a dialog. You can press F2 again as soon as you dismiss the menu. If Thunderbird has already started creating the account dialog, the menu can still close when the dialog takes focus. To rename a folder, right-click it again, choose **Rename folder** and check the current name before saving.
 - **Server folders.** In a dedicated IMAP test account, rename an empty test folder and verify the synced name in another client. Separately change the local account label and compare the sender name and address.
 
 ### Publishing and recovery
@@ -117,7 +119,7 @@ On Windows x64, [Thunderbird 153.9.0 ESR](https://github.com/borisxxz/thunderbir
 
 ## Compatibility
 
-Thunderbird 128+. Uses an Experiment API (`api/AccountManager/` — essentially `account.incomingServer.prettyName = newName`); fine for personal use, ATN publishing would require source review.
+Thunderbird 128+. The extension uses an [Experiment API](api/AccountManager/) to change an account's `incomingServer.prettyName`. Development builds also use it to detect right-button presses on folder rows in the main window. This event passes only the window ID to the background script and leaves the menu under Thunderbird's control. Publishing on ATN would require source review.
 
 ## License
 

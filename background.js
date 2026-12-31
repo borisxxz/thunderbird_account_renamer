@@ -46,22 +46,27 @@ function notify(message) {
 let renameWindowId = null;
 let renameTargetKey = null;
 let windowQueue = Promise.resolve();
-// F2 resolves its target asynchronously, before it can join the window queue.
-let latestRenameRequest = 0;
+// F2 can still be resolving its target or waiting in the window queue when
+// the user starts a folder menu. Let that gesture win in the same window.
+let pendingF2 = null;
+function cancelPendingF2(windowId) {
+  if (windowId != null && pendingF2?.windowId === windowId) pendingF2 = null;
+}
 
-function openRenameWindow(kind, ref) {
+function openRenameWindow(kind, ref, request) {
+  if (!request) pendingF2 = null; // A rename was chosen from the menu.
   // F2 and the context menu may fire again before windows.create returns an ID.
-  const opening = windowQueue.then(() => focusOrCreateRenameWindow(kind, ref));
+  const opening = windowQueue.then(() => focusOrCreateRenameWindow(kind, ref, request));
   windowQueue = opening.catch(() => {}); // The caller receives the original error.
   return opening;
 }
 
-async function lockRenameDialog(windowId) {
+async function lockRenameDialog(windowId, superseded) {
   // windows.create can resolve before the view exists or has read its name.
   // Only retry a missing hook. A refusal (draft, save or error) is final.
   for (const delay of [0, 25, 50, 100, 200, 400]) {
     if (delay) await new Promise(resolve => setTimeout(resolve, delay));
-    if (renameWindowId !== windowId) return null;
+    if (renameWindowId !== windowId || superseded()) return null;
     const views = messenger.extension.getViews({ windowId });
     if (views.length > 1) return null;
     if (views[0]?.beginRenameSwitch) return views[0].beginRenameSwitch();
@@ -69,7 +74,9 @@ async function lockRenameDialog(windowId) {
   return null;
 }
 
-async function focusOrCreateRenameWindow(kind, ref) {
+async function focusOrCreateRenameWindow(kind, ref, request) {
+  const superseded = () => request && request !== pendingF2;
+  if (superseded()) return;
   const targetKey = `${kind}:${ref}`;
   const windowId = renameWindowId;
   if (windowId !== null) {
@@ -77,13 +84,17 @@ async function focusOrCreateRenameWindow(kind, ref) {
     let unlock;
     if (switching) {
       try {
-        unlock = await lockRenameDialog(windowId);
+        unlock = await lockRenameDialog(windowId, superseded);
       } catch { /* An unavailable view may still contain a draft. */ }
     }
     try {
+      if (superseded()) {
+        if (typeof unlock === "function") unlock();
+        return;
+      }
       if (renameWindowId === windowId && typeof unlock !== "function") {
         await messenger.windows.update(windowId, { focused: true });
-        if (switching) notify(t("notifyPendingRename"));
+        if (switching && !superseded()) notify(t("notifyPendingRename"));
         return;
       }
       if (renameWindowId === windowId) await messenger.windows.remove(windowId);
@@ -99,13 +110,14 @@ async function focusOrCreateRenameWindow(kind, ref) {
         open = popups.some(win => win.id === windowId);
       } catch { /* Keep the tracked dialog until we can verify its removal. */ }
       if (open && renameWindowId === windowId) {
-        notify(String(error.message || error));
+        if (!superseded()) notify(String(error.message || error));
         return;
       }
     }
     renameWindowId = null;
     renameTargetKey = null;
   }
+  if (superseded()) return;
   const url = messenger.runtime.getURL(`rename.html?kind=${kind}&ref=${encodeURIComponent(ref)}`);
   // Thunderbird 128 needs explicit permission for the popup's window.close().
   const win = await messenger.windows.create({ type: "popup", url, width: 460, height: 376, allowScriptsToClose: true });
@@ -122,19 +134,22 @@ messenger.windows.onRemoved.addListener((windowId) => {
 
 // ---------- F2 shortcut ----------
 const singleFolder = folders => Array.isArray(folders) && folders.length === 1 ? folders[0] : null;
-messenger.commands.onCommand.addListener(async (command) => {
+messenger.commands.onCommand.addListener(async (command, tab) => {
   if (command !== "rename-account") return;
-  const request = ++latestRenameRequest;
+  const request = { windowId: tab?.windowId };
+  pendingF2 = request;
   try {
-    const folder = singleFolder(await messenger.mailTabs.getSelectedFolders());
-    if (request !== latestRenameRequest) return;
+    const folder = singleFolder(await messenger.mailTabs.getSelectedFolders(tab?.id));
+    if (request !== pendingF2) return;
     if (!folder?.accountId) {
       notify(t("notifyNoSelection"));
       return;
     }
-    await openRenameWindow("account", folder.accountId);
+    await openRenameWindow("account", folder.accountId, request);
   } catch (error) {
-    if (request === latestRenameRequest) notify(String(error.message || error));
+    if (request === pendingF2) notify(String(error.message || error));
+  } finally {
+    if (request === pendingF2) pendingF2 = null;
   }
 });
 
@@ -159,8 +174,10 @@ const menuFolder = (info) =>
   singleFolder(info.selectedFolders ?? info.folders);
 const canRenameFolder = folder => Boolean(folder?.id) && !isProtectedFolder(folder);
 
-messenger.menus.onShown.addListener(async (info) => {
+messenger.AccountManager.onFolderContextStart.addListener(cancelPendingF2);
+messenger.menus.onShown.addListener(async (info, tab) => {
   if (!info.contexts || !info.contexts.includes("folder_pane")) return;
+  cancelPendingF2(tab?.windowId); // Also covers keyboard-opened menus.
   const folder = menuFolder(info);
   const hasAccount = Boolean(folder?.accountId);
   await Promise.all([
@@ -176,13 +193,11 @@ messenger.menus.onClicked.addListener(async (info) => {
   if (!folder) return;
 
   if (info.menuItemId === "rename-account" && folder.accountId) {
-    ++latestRenameRequest;
     await openRenameWindow("account", folder.accountId);
     return;
   }
   if (info.menuItemId === "rename-folder") {
     if (!canRenameFolder(folder)) return;
-    ++latestRenameRequest;
     await openRenameWindow("folder", folder.id);
     return;
   }

@@ -63,7 +63,9 @@ Windows 上可另行运行客户端验收。先从 [Mozilla 归档](https://arch
 python -I -B test/thunderbird-check.py C:\QA\128\core\thunderbird.exe C:\QA\162\core\thunderbird.exe
 ```
 
-脚本复用双渠道打包检查，每个客户端和渠道各用一份临时离线配置和一个[独立的 Windows 桌面](https://learn.microsoft.com/en-us/windows/win32/winstation/thread-connection-to-a-desktop)。测试期间不切换当前桌面。临时配置关闭启动推广和外部浏览器跳转。脚本通过本机回环连接控制无界面的 Thunderbird，只为测试子进程启用 [Marionette 应用界面访问](https://source.firefox.dev/docs/remote/Security.html)。
+脚本复用双渠道打包检查，每个客户端和渠道各用一份临时离线配置和一个[独立的 Windows 桌面](https://learn.microsoft.com/en-us/windows/win32/winstation/thread-connection-to-a-desktop)。测试期间不切换当前桌面。临时配置关闭启动推广和外部浏览器跳转。脚本通过本机回环连接控制 Thunderbird，只为测试子进程启用 [Marionette 应用界面访问](https://source.firefox.dev/docs/remote/Security.html)。
+
+默认在无界面模式下运行。要复核原生弹窗和右键菜单的焦点切换，在上述命令的脚本名后加 `--private-gui`。脚本在独立桌面上自动操作图形窗口，覆盖按住右键、取消菜单、再按 F2 等步骤，无需人工配合。
 
 安装前核对配置目录、邮件目录、构建号、离线状态和合成本地账户。多选和切换时核对通知接口是否成功及提示文字，桌面气泡是否显示取决于系统。重启后核对已安装的 XPI、中文名称和模拟发件身份。退出后清理临时配置和测试桌面。
 
@@ -106,7 +108,7 @@ Windows x64 的 Thunderbird 128.0 ESR（简体中文）和 162.0（英文）均�
 Windows x64 的 [Thunderbird 153.9.0 ESR](https://github.com/borisxxz/thunderbird_account_doctor/actions/runs/52124615047) 和 [162.0](https://github.com/borisxxz/thunderbird_account_doctor/actions/runs/52124504966) 都通过了 GitHub、CNB 两个渠道的 0.0.6 新装、0.0.5 → 0.0.6 文件升级与重启检查。合成本地账户的中文名称在重启后保留，模拟发件身份未变。改名窗口发现名称冲突后保留了未保存的输入。按[体检仓库的共享验收说明](https://github.com/borisxxz/thunderbird_account_doctor/blob/main/test/windows/README.md)选择 `target=renamer` 可复测。
 
 - **键盘和输入法**。Windows 版 128.0 和 162.0 的独立配置均已人工试用微信输入法，中文输入正常。162.0 还人工确认了候选框内的 Esc、Enter、连续回车及文件夹改名。账户改名写入、快速切换和草稿保护另用 Gecko 合成事件验证。
-- **同时按 F2 和右键**。在 Windows 图形窗口测试中，账户改名窗刚获得焦点时，已经弹出的右键菜单有时会收起。此时仍是账户改名窗。要改文件夹，请重新右键目标，选“重命名文件夹”，核对原名再保存。
+- **F2 后马上右键**。开发版中，如果 F2 还在读取选区或等待开窗，在同一窗口的文件夹行按下右键会取消这次 F2。关掉菜单后可以立即再按 F2。如果 Thunderbird 已经开始创建账户改名窗，窗口获焦时菜单仍可能收起。要改文件夹，请重新右键目标，选“重命名文件夹”，核对原名再保存。
 - **服务器文件夹**。仅在专用 IMAP 测试账户中新建空文件夹，改名后等同步完成，在另一客户端核对名称。单独更改本地账户标签并复核发件姓名和地址，分开记录两种操作。
 
 ### 发布与中断恢复
@@ -119,7 +121,7 @@ Windows x64 的 [Thunderbird 153.9.0 ESR](https://github.com/borisxxz/thunderbir
 
 ## 兼容性
 
-Thunderbird 128+。使用了 Experiment API（`api/AccountManager/`，核心一行 `account.incomingServer.prettyName = 新名`），自用无限制；若上架 ATN 需提交源码审核。
+Thunderbird 128+。插件通过 [Experiment API](api/AccountManager/) 修改账户的 `incomingServer.prettyName`。开发版还用它识别主窗口文件夹行上的右键按下事件。该事件只向插件后台传递窗口 ID，不拦截菜单。若上架 ATN 需提交源码审核。
 
 ## License
 

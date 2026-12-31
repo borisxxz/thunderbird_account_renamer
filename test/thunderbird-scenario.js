@@ -142,9 +142,21 @@ async function run() {
     key("F2", main);
   }
   const menu = pane.document.getElementById("folderPaneContext");
-  async function contextMenu(name) {
+  async function contextMenu(name, { holdRightButton = false } = {}) {
     focusPane();
-    events.synthesizeMouseAtCenter(row(name).querySelector(".name"), { type: "contextmenu", button: 2 }, pane);
+    // Returning from an existing dialog can activate the main window asynchronously.
+    // Keep the initial F2 and mouse press on the same turn when it is already active.
+    if (Services.focus.activeWindow !== main) await wait(() => Services.focus.activeWindow === main);
+    const target = row(name).querySelector(".name");
+    const fire = type => events.synthesizeMouseAtCenter(target, { type, button: 2 }, pane);
+    fire("mousedown");
+    if (holdRightButton) {
+      // Leave time for an uncancelled F2 to take focus before menus.onShown.
+      await delay(250);
+      check(!popup());
+    }
+    fire("mouseup");
+    if (menu.state === "closed") fire("contextmenu");
     await wait(() => menu.state === "open");
   }
   async function renameFolder(name, { clickSubmenu = false } = {}) {
@@ -227,6 +239,18 @@ async function run() {
     check(actual.count === number && pattern.test(actual.text));
   }
   const pending = /Finish or cancel|完成或取消/;
+
+  mark("folder mouse press cancels a pending F2, dismissal allows retry");
+  f2();
+  await contextMenu("Beta", { holdRightButton: true });
+  await wait(() => menu.querySelector('menuitem[id$="-_rename-folder"]'));
+  menu.hidePopup();
+  await wait(() => menu.state === "closed");
+  check(!popup() && (await notice()).count === 0);
+  f2();
+  await ready("Synthetic Local");
+  key("ESCAPE");
+  await closed();
 
   mark("F2 followed by a context click");
   f2();

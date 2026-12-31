@@ -1,6 +1,16 @@
 [
   {
     "namespace": "AccountManager",
+    "events": [
+      {
+        "name": "onFolderContextStart",
+        "type": "function",
+        "description": "Fired when the right mouse button is pressed on a folder row, before the menu opens.",
+        "parameters": [
+          { "name": "windowId", "type": "integer" }
+        ]
+      }
+    ],
     "functions": [
       {
         "name": "renameAccount",

@@ -16,8 +16,43 @@ var AccountManager = class extends ExtensionCommon.ExtensionAPI {
       }
     }
 
+    // On Windows menus.onShown can arrive after the F2 popup starts taking
+    // focus. Observe the press without interfering with Thunderbird's menu.
+    function watchFolderContext(fire) {
+      const { ExtensionSupport } = ChromeUtils.importESModule("resource:///modules/ExtensionSupport.sys.mjs");
+      const id = context.extension.id + ":folder-context";
+      function onMouseDown(event) {
+        if (!event.isTrusted || event.button !== 2) return;
+        const target = event.originalTarget;
+        if (target?.ownerDocument?.documentURI !== "about:3pane" ||
+            !target.closest?.('#folderTree li[is="folder-tree-row"]')) return;
+        fire.async(context.extension.windowManager.getWrapper(event.currentTarget).id);
+      }
+      function detach(win) {
+        win.removeEventListener("mousedown", onMouseDown, true);
+      }
+      const registered = ExtensionSupport.registerWindowListener(id, {
+        chromeURLs: ["chrome://messenger/content/messenger.xhtml"],
+        onLoadWindow(win) {
+          win.addEventListener("mousedown", onMouseDown, { capture: true, passive: true });
+        },
+        onUnloadWindow: detach,
+      });
+      return () => {
+        if (!registered) return;
+        // Unregistering the hook does not unload still-open mail windows.
+        for (const win of ExtensionSupport.openWindows) detach(win);
+        ExtensionSupport.unregisterWindowListener(id);
+      };
+    }
+
     return {
       AccountManager: {
+        onFolderContextStart: new ExtensionCommon.EventManager({
+          context,
+          name: "AccountManager.onFolderContextStart",
+          register: watchFolderContext,
+        }).api(),
         async renameAccount(accountId, name, expectedName) {
           const trimmed = String(name || "").trim();
           if (!trimmed) {
