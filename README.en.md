@@ -24,7 +24,7 @@ Use the folder pane on the left of Thunderbird's main window. To use the context
 
 In the text field, press **Enter** to save or **Esc** to cancel. To reassign F2, go to Add-ons → Manage Extension Shortcuts.
 
-**Changes in 0.0.7** include draft protection when switching targets, a fix for dialogs staying open on Thunderbird 128.0 and the option to edit and retry a duplicate folder name. The add-on ID, permissions and update channels are unchanged from 0.0.6. Check the release pages below for available downloads.
+**Changes in 0.0.7** include draft protection when switching targets, a fix for dialogs staying open on Thunderbird 128.0 and the option to edit and retry a duplicate folder name. The add-on ID, permissions and update channels are unchanged from 0.0.6. For a manual upgrade, keep your current channel by choosing the [CNB build](https://cnb.cool/boris007/thunderbird_account_renamer/-/releases/tag/v0.0.7) or the [GitHub build](https://github.com/borisxxz/thunderbird_account_renamer/releases/tag/v0.0.7).
 
 The dialog keeps the original name visible while editing. It explains which changes stay local and which may sync to the server. The Save button shows progress, and a failed write returns focus to the field. Esc also closes the window after a load error.
 
@@ -92,10 +92,10 @@ python -I -B test/thunderbird-update.py C:\QA\128\core\thunderbird.exe C:\QA\162
 python -I -B test/thunderbird-update.py --overlay C:\QA\128\core\thunderbird.exe C:\QA\162\core\thunderbird.exe
 ```
 
-- The first command permanently installs 0.0.5 in a temporary profile without mail accounts, enables automatic updates and waits for Thunderbird's own timer. During the check, the client allows HTTP requests only for the channel's feed, XPI and approved HTTPS redirects. The script logs the timer, download and installation times. After restart it checks the source, version, active state and SHA-256.
-- `--overlay` starts with each published version (0.0.5 and 0.0.6) and installs a local build from the same channel in an offline client. It rejects a change of channel and checks the original folder, rename interactions, installed bytes and test sender identity across restarts.
+- The first command permanently installs 0.0.6 in a temporary profile without mail accounts, enables automatic updates and waits for Thunderbird’s own timer to trigger the update to 0.0.7. During the check, the client allows HTTP requests only for the channel's feed, XPI and approved HTTPS redirects. The script logs the timer, download and installation times. After restart it checks the source, version, active state and SHA-256.
+- `--overlay` starts with each of the two published versions (0.0.6 and 0.0.7) and installs a local build from the same channel in an offline client. It rejects a change of channel and checks the original folder, rename interactions, installed bytes and test sender identity across restarts.
 
-The [test script](test/thunderbird-update.py) pins both versions and their SHA-256 digests for each channel. Independently verify the published XPIs before updating the pins after a release.
+The [test script](test/thunderbird-update.py) pins both versions and their SHA-256 digests for each channel. CNB builds its own archive. Its digest can differ from the `*-cnb.xpi` on GitHub even when the extracted files match. After each release, download and verify the files from the respective update links before changing the pins.
 
 ### Verified coverage and remaining checks
 
@@ -105,14 +105,16 @@ On January 1, 2027, isolated Windows x64 profiles covered Thunderbird 128.0 ESR 
 | --- | ---: |
 | Local 0.0.7 fresh install, interaction and restart (headless) | 6/6 |
 | Local 0.0.7 fresh install, interaction and restart (native windows on isolated desktops) | 6/6 |
-| Same-channel file upgrades from 0.0.5 and 0.0.6 to local 0.0.7 and restart | 12/12 |
-| First scheduled public update from 0.0.5 to 0.0.6 and restart | 6/6 |
+| Same-channel installs of local 0.0.7 over public 0.0.6 and 0.0.7, including restarts | 12/12 |
+| Public 0.0.7 fresh install, interaction and restart (native windows on isolated desktops) | 6/6 |
+| Public 0.0.6 to 0.0.7 same-channel file upgrade, interaction and restart (native windows on isolated desktops) | 6/6 |
+| First scheduled public update from 0.0.6 to 0.0.7 and restart | 6/6 |
 
 Interaction tests for 0.0.7 covered multiple selection, rapid switching, drafts, retrying a duplicate folder name, Chinese composition, repeated Enter, switching during a save and keyboard focus in a narrow window at 200% zoom.
 
 Version 0.0.7 sets [allowScriptsToClose](https://webextension-api.thunderbird.net/en/mv2/windows.html) explicitly so Escape, Cancel and Save close the popup on 128.0. The extension uses [extension.getViews](https://webextension-api.thunderbird.net/en/mv2/extension.html) to inspect the existing dialog and `windows.getAll` to check its ID after a failed focus or close. Offline tests also cover recovery from a failed close and safe retries after an unconfirmed write.
 
-The public update test left the default 86,400-second interval unchanged and observed the first scheduled check in each new profile. It did not track the next day’s check. Verify scheduled delivery of 0.0.7 separately after publication.
+The public update test used temporary profiles without mail accounts. It kept the default 86,400-second interval and waited for Thunderbird’s first scheduled check. Each run confirmed HTTP 200 for the feed and XPI, then verified the source, version, active state and SHA-256 after restart. The test did not cover the next day’s poll.
 
 The release validator compares the scripts, dialog, API definitions and icons in both packages against their source files. It rejects matching stale files across channels as well as missing, empty or unexpected files. Run `python3 test/mirror-feed.test.py` on Linux to repeat the offline checks.
 
