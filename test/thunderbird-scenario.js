@@ -252,6 +252,43 @@ async function run() {
   key("ESCAPE");
   await closed();
 
+  mark("folder menu dismissed while F2 is opening");
+  // Hold this one create call until the real folder menu closes. This orders
+  // the two events even on headless clients without a native focus change.
+  await dialog(({ background }) => {
+    const { windows, menus } = background.messenger;
+    const create = windows.create;
+    windows.create = Cu.exportFunction(options => {
+      windows.create = create;
+      return new background.Promise(Cu.exportFunction((resolve, reject) => {
+        const release = Cu.exportFunction(() => {
+          menus.onHidden.removeListener(release);
+          create(options).then(resolve, reject);
+        }, background);
+        menus.onHidden.addListener(release);
+        background.waitingForMenu = true;
+      }, background));
+    }, background);
+  });
+  f2();
+  await wait(() => dialog(({ background }) => background.waitingForMenu));
+  await contextMenu("Beta");
+  await wait(() => menu.querySelector('menuitem[id$="-_rename-folder"]'));
+  menu.hidePopup();
+  await wait(() => menu.state === "closed");
+  await ready("Synthetic Local");
+  await wait(() => dialog(({ doc }) => !doc.getElementById("switch-folder").hidden));
+  check(await dialog(({ doc, input }) => doc.activeElement === input &&
+    doc.getElementById("switch-name").textContent === "Beta"));
+  key("TAB");
+  await wait(() => dialog(({ doc }) => doc.activeElement.id === "switch-folder"));
+  key("RETURN");
+  await ready("Beta");
+  check(await dialog(({ doc }) => doc.getElementById("switch-folder").hidden));
+  check(server.prettyName === "Synthetic Local" && root.containsChildNamed("Beta"));
+  key("ESCAPE");
+  await closed();
+
   mark("F2 followed by a context click");
   f2();
   await renameFolder("Beta");

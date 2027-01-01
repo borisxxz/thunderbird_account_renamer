@@ -6,7 +6,7 @@ import vm from 'node:vm';
 const source = readFileSync(new URL('../background.js', import.meta.url), 'utf8');
 
 function sandbox(schedule = setImmediate) {
-  let click, shown, command, removed, contextStart, nextId = 1;
+  let click, shown, hidden, command, removed, contextStart, nextId = 1;
   const open = new Map(), focused = [], notices = [];
   const visible = {}, copied = [];
   const messenger = {
@@ -18,6 +18,7 @@ function sandbox(schedule = setImmediate) {
     notifications: { create({ message }) { notices.push(message); } },
     menus: {
       removeAll: async () => {}, create() {}, onShown: { addListener(fn) { shown = fn; } },
+      onHidden: { addListener(fn) { hidden = fn; } },
       async update(id, options) { visible[id] = options.visible; },
       async refresh() {},
       onClicked: { addListener(fn) { click = fn; } }
@@ -42,7 +43,7 @@ function sandbox(schedule = setImmediate) {
     messenger.mailTabs.getSelectedFolders = query;
     return command('rename-account', { windowId, id: 42 });
   };
-  return { request, f2, click, shown, visible, copied, mailTabs: messenger.mailTabs, open, focused, notices,
+  return { request, f2, click, shown, hidden: () => hidden?.(), visible, copied, mailTabs: messenger.mailTabs, open, focused, notices,
     contextStart: windowId => contextStart?.(windowId),
     windows: messenger.windows, extension: messenger.extension };
 }
@@ -251,6 +252,72 @@ test('a folder menu can cancel a queued F2 before it focuses an existing dialog'
   assert.deepEqual([...open], [[1, 'account']]);
   assert.deepEqual(focused, []);
   assert.deepEqual(notices, []);
+});
+
+// Hold windows.create past the right-click. Thunderbird can report either the
+// source window or the new popup as the active window when it emits onShown.
+async function duringAccountOpen({ press = 7, tab = 7, dismiss = true, folders, action } = {}) {
+  const app = sandbox();
+  const offers = [];
+  app.extension.getViews = () => [{
+    beginRenameSwitch: () => () => {},
+    offerFolderRename: (name, choose) => offers.push({ name, choose }),
+  }];
+  const create = app.windows.create;
+  let release;
+  app.windows.create = options => new Promise(resolve => { release = () => resolve(create(options)); });
+  const opening = app.f2(async () => [{ accountId: 'account' }]);
+  await new Promise(setImmediate);
+  assert.equal(typeof release, 'function');
+  if (press !== null) app.contextStart(press);
+  const selectedFolders = folders ?? [{ id: 'folder-id', name: 'Beta' }];
+  await app.shown({ contexts: ['folder_pane'], selectedFolders }, { windowId: tab });
+  if (dismiss) app.hidden();
+  if (action) await action(app);
+  app.windows.create = create;
+  release();
+  await opening;
+  return { ...app, offers };
+}
+
+test('an interrupted folder menu offers an explicit switch, never an automatic rename', async () => {
+  for (const tab of [7, 1]) {
+    const { offers, open, notices } = await duringAccountOpen({ tab });
+    assert.deepEqual([...open], [[1, 'account']]);
+    assert.deepEqual(offers.map(o => o.name), ['Beta']);
+    await offers[0].choose();
+    assert.deepEqual([...open], [[2, 'folder-id']]);
+    assert.deepEqual(notices, []);
+  }
+});
+
+test('the shortcut to a dismissed folder is scoped to the original unedited popup', async () => {
+  const { offers, open, notices, extension, windows, request } = await duringAccountOpen();
+  extension.getViews = () => [{ beginRenameSwitch: () => null }];
+  await offers[0].choose();
+  assert.deepEqual([...open], [[1, 'account']]);
+  assert.equal(notices.length, 1);
+  await windows.remove(1);
+  await request('other');
+  await offers[0].choose();
+  assert.deepEqual([...open], [[2, 'other']]);
+  assert.equal(notices.length, 1);
+});
+
+test('a live menu, unrelated press, protected folder or ambiguous target cannot offer a switch', async () => {
+  const folder = { id: 'b', name: 'Beta' };
+  for (const options of [
+    { dismiss: false }, { press: null }, { press: 9 }, { tab: 9 }, { tab: null },
+    { folders: [] }, { folders: [folder, { id: 'c', name: 'Gamma' }] },
+    { folders: [{ ...folder, specialUse: ['inbox'] }] }, { folders: [{ ...folder, isRoot: true }] },
+    { folders: [{ id: 'missing-name' }] }, { folders: [{ name: 'missing-id' }] },
+    { action: app => app.shown({ contexts: ['message_list'] }, { windowId: 7 }) },
+    { action: app => app.click({ menuItemId: 'copy-address', selectedFolders: [{ accountId: 'a' }] }) },
+  ]) {
+    const { offers, open } = await duringAccountOpen(options);
+    assert.deepEqual(offers, []);
+    assert.deepEqual([...open], [[1, 'account']]);
+  }
 });
 
 test('only a folder menu in the F2 window suppresses a late lookup error', async () => {

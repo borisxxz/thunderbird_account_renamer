@@ -9,15 +9,17 @@ const tick = () => new Promise(resolve => setImmediate(resolve));
 function dialog({ language = 'en', getAccount = async () => ({ name: 'Old' }), rename = async () => {},
   query = '?kind=account&ref=id-a', getFolder = async () => ({ name: 'Folder' }) } = {}) {
   const controls = {};
-  for (const id of ['name-input', 'save', 'cancel', 'error', 'label', 'heading', 'scope', 'current-label', 'current', 'original']) {
+  for (const id of ['name-input', 'save', 'cancel', 'error', 'label', 'heading', 'scope', 'current-label',
+    'current', 'original', 'switch-folder', 'switch-label', 'switch-name']) {
     controls[id] = { value: '', textContent: '', focus() { this.focused = true; }, select() {},
       scrollIntoView(options) { this.scrolled = options.block; },
       setAttribute(key, value) { this[key] = value; }, removeAttribute(key) { delete this[key]; },
       addEventListener(key, cb) { this[key] = cb; } };
   }
+  controls['switch-folder'].hidden = true;
   const calls = [];
   let closed = false;
-  const popup = { close() { closed = true; } };
+  const popup = { close() { closed = true; }, addEventListener(key, cb) { this[key] = cb; } };
   const document = { documentElement: {}, getElementById(id) { return controls[id]; },
     addEventListener(key, cb) { this[key] = cb; } };
   vm.runInNewContext(source, {
@@ -50,6 +52,70 @@ test('switching freezes a clean dialog until a failed close releases it', async 
   app.input.value = 'New';
   await app.save.click();
   assert.deepEqual(app.calls, [['id-a', 'New', 'Old']]);
+});
+
+test('a folder shortcut names the exact target and switches only once on explicit activation', async () => {
+  for (const [language, label] of [['zh-CN', '切换到文件夹'], ['en', 'Switch to folder']]) {
+    const app = dialog({ language });
+    await tick();
+    const button = app['switch-folder'];
+    assert.equal(button.hidden, true);
+    const target = '<Beta> $& 工作 📁';
+    let switches = 0;
+    app.popup.offerFolderRename(target, () => { switches++; });
+    assert.equal(button.hidden, false);
+    assert.equal(app['switch-label'].textContent, label);
+    assert.equal(app['switch-name'].textContent, target);
+    assert.equal(button.title, target);
+    assert.equal(app.input.value, 'Old');
+    assert.equal(switches, 0);
+    button.click();
+    button.click();
+    assert.equal(switches, 1);
+    assert.deepEqual(app.calls, []);
+  }
+});
+
+test('edits, IME, loading errors and folder dialogs cannot be interrupted by a shortcut', async () => {
+  for (const change of [
+    app => { app.input.value = 'Draft'; app.input.input(); },
+    app => app.input.compositionstart(),
+  ]) {
+    for (const before of [true, false]) {
+      const app = dialog();
+      await tick();
+      if (before) change(app);
+      app.popup.offerFolderRename('Beta', () => assert.fail('discarded an edit'));
+      if (!before) change(app);
+      assert.equal(app['switch-folder'].hidden, true);
+      app['switch-folder'].click?.();
+      assert.equal(app.popup.beginRenameSwitch(), null);
+      assert.deepEqual(app.calls, []);
+    }
+  }
+  for (const app of [dialog({ query: '?kind=folder&ref=b' }),
+    dialog({ getAccount: async () => { throw new Error('missing'); } })]) {
+    await tick();
+    app.popup.offerFolderRename('Beta', () => assert.fail('invalid switch'));
+    assert.equal(app['switch-folder'].hidden, true);
+  }
+});
+
+test('leaving the account popup expires a folder shortcut even if it has not arrived yet', async () => {
+  for (const late of [false, true]) {
+    const app = dialog();
+    await tick();
+    if (late) app.popup.blur();
+    app.popup.offerFolderRename('Beta', () => assert.fail('stale folder'));
+    if (!late) {
+      assert.equal(app['switch-folder'].hidden, false);
+      app.popup.blur();
+    }
+    assert.equal(app['switch-folder'].hidden, true);
+    app['switch-folder'].click?.();
+    assert.equal(app.input.value, 'Old');
+    assert.deepEqual(app.calls, []);
+  }
 });
 
 test('IME composition can start before the input value changes', async () => {

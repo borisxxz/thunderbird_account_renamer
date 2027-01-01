@@ -4,6 +4,7 @@ const STRINGS = {
   "en": {
     accountTitle: "Rename account",
     folderTitle: "Rename folder",
+    switchFolder: "Switch to folder",
     accountScope: "Only the local label changes. Your email address stays the same.",
     folderScope: "This change may sync to the mail server and other devices.",
     current: "Current name",
@@ -21,6 +22,7 @@ const STRINGS = {
   "zh-CN": {
     accountTitle: "重命名账户",
     folderTitle: "重命名文件夹",
+    switchFolder: "切换到文件夹",
     accountScope: "仅更改本机显示名称，邮箱地址和发件人姓名不变。",
     folderScope: "文件夹名称可能同步到邮件服务器和其他设备。",
     current: "当前名称",
@@ -47,6 +49,7 @@ const input = document.getElementById("name-input");
 const errorEl = document.getElementById("error");
 const saveBtn = document.getElementById("save");
 const cancelBtn = document.getElementById("cancel");
+const switchBtn = document.getElementById("switch-folder");
 
 const currentName = document.getElementById("current");
 document.documentElement.lang = lang;
@@ -62,6 +65,15 @@ cancelBtn.textContent = s("cancel");
 let initialName;
 let composing = false;
 saveBtn.disabled = input.disabled = true;
+
+// Once the user leaves this window, the next folder gesture may target
+// something else. An offer arriving after that point is stale as well.
+let switchExpired = false;
+function expireFolderSwitch() {
+  switchExpired = true;
+  switchBtn.hidden = true;
+}
+window.addEventListener("blur", expireFolderSwitch, { once: true });
 
 async function readFolderName() {
   const folder = await messenger.folders.get(ref);
@@ -94,12 +106,26 @@ async function readFolderName() {
     cancelBtn.focus();
   }
 
-  // Publish the hook only once loading has settled. Freeze a clean input until
-  // windows.remove completes, without exposing the draft to the background.
+  // Expose the hooks only after loading. Keep the draft inside this view.
+  const clean = () => initialName !== undefined && !composing && !saveBtn.disabled && input.value === initialName;
+  window.offerFolderRename = (name, choose) => {
+    if (kind !== "account" || switchExpired || !clean()) return;
+    document.getElementById("switch-label").textContent = s("switchFolder");
+    document.getElementById("switch-name").textContent = name;
+    switchBtn.title = name;
+    switchBtn.hidden = false;
+    switchBtn.addEventListener("click", () => {
+      if (switchBtn.hidden || !clean()) return;
+      expireFolderSwitch();
+      choose();
+    });
+  };
+
+  // Freeze a clean input until windows.remove completes.
   window.beginRenameSwitch = () => {
-    if (initialName === undefined || composing || saveBtn.disabled || input.value !== initialName) return null;
-    input.disabled = saveBtn.disabled = true;
-    return () => { input.disabled = saveBtn.disabled = false; };
+    if (!clean()) return null;
+    input.disabled = saveBtn.disabled = switchBtn.disabled = true;
+    return () => { input.disabled = saveBtn.disabled = switchBtn.disabled = false; };
   };
 })();
 
@@ -151,9 +177,13 @@ async function save() {
 
 saveBtn.addEventListener("click", save);
 cancelBtn.addEventListener("click", () => window.close());
-input.addEventListener("compositionstart", () => { composing = true; });
+input.addEventListener("compositionstart", () => {
+  composing = true;
+  expireFolderSwitch();
+});
 input.addEventListener("compositionend", () => { composing = false; });
 input.addEventListener("input", () => {
+  expireFolderSwitch();
   input.removeAttribute("aria-invalid");
   errorEl.textContent = "";
 });

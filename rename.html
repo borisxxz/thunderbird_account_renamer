@@ -68,6 +68,25 @@
     #error { color: var(--danger); margin: 7px 0 12px; font-size: .875rem; }
     .actions { display: flex; flex-wrap: wrap; gap: 10px; justify-content: end; margin-top: auto; }
     button { min-width: min(6.5rem, 100%); cursor: pointer; font-weight: 600; }
+    #switch-folder {
+      flex: 1 1 8rem;
+      min-width: 0;
+      max-width: 100%;
+      padding: 3px 8px;
+      line-height: 1.25;
+      color: var(--accent);
+      font-size: .875rem;
+    }
+    #switch-name {
+      display: block;
+      overflow: hidden;
+      white-space: pre;
+      text-overflow: ellipsis;
+      font-weight: 400;
+    }
+    @media (max-width: 400px) {
+      #switch-folder { flex-basis: 100%; }
+    }
     #save { background: var(--accent); color: var(--on-accent); border-color: var(--accent); }
     button:enabled:hover { background: var(--wash); }
     #save:enabled:hover { background: var(--hover); }
@@ -97,6 +116,9 @@
   <input id="name-input" type="text" dir="auto" autocomplete="off" aria-describedby="scope error" disabled>
   <p id="error" role="alert"></p>
   <div class="actions">
+    <button type="button" id="switch-folder" hidden>
+      <span id="switch-label"></span> <bdi id="switch-name"></bdi>
+    </button>
     <button id="cancel"></button>
     <button id="save" aria-live="polite" disabled></button>
   </div>
