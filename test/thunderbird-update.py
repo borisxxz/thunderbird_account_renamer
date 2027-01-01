@@ -12,17 +12,17 @@ HERE = Path(__file__).resolve().parent
 client = runpy.run_path(str(HERE / "thunderbird-check.py"))
 require = client["require"]
 ADDON = "account-f2-renamer@borisxxz.github.io"
-PREVIOUS, CURRENT = "0.0.6", "0.0.7"
+PREVIOUS, CURRENT = "0.0.7", "0.0.8"
 # Independent release snapshots. Do not derive the expected hashes from the live feed.
 HASHES = {
     "github": {
-        PREVIOUS: "2fd0fea1c41c6b8789c194f5ae1df774744a8ee33a6691dcf9db1d131a97f3e4",
-        CURRENT: "c561fca5a78d67d890bc1641e212851a4317609e9827385cf776ab417507b786",
+        PREVIOUS: "c561fca5a78d67d890bc1641e212851a4317609e9827385cf776ab417507b786",
+        CURRENT: "739b9d2c5bac56c0ca19ed870b2ac1a5781734265117fd08c218dc583ea1c773",
     },
     # CNB builds its own archive. Pin the file served by the CNB update link.
     "cnb": {
-        PREVIOUS: "0290811769ba1d61ad5492c2e01a2a2a5590e42a0f335c5a89edd669572970bc",
-        CURRENT: "c17dc3e79eaee056e1380d02f7943698c1e49f1408d1a0f5a5e1110468557045",
+        PREVIOUS: "c17dc3e79eaee056e1380d02f7943698c1e49f1408d1a0f5a5e1110468557045",
+        CURRENT: "9e9d5312d650b84f0d5cf2d01fe04377e9f7ae87d3484722b54f70efeb7efe2a",
     },
 }
 GITHUB = "https://github.com/borisxxz/thunderbird_account_renamer/releases"

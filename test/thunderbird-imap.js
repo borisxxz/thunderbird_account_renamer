@@ -70,16 +70,19 @@ async function run() {
       MailServices.mailSession.RemoveFolderListener(listener);
     }
     const { dialog, zoomDialog, f2, ready, edit, key, closed, renameFolder } = await controls(pane, row);
-    mark("local IMAP account name");
+    mark("open IMAP account dialog with F2");
     f2();
     await ready(options.step === "deny" ? "Synthetic IMAP" : label);
     if (options.step === "deny") {
+      mark("save local IMAP account name");
       await edit(label);
       key("RETURN");
     } else {
+      mark("dismiss IMAP account dialog with Escape");
       key("ESCAPE");
     }
     await closed();
+    mark("local account labels and sender identity");
     check(server.prettyName === label && local.prettyName === "Synthetic Local");
     check(identities[0].email === "qa@example.invalid" && identities[0].fullName === "QA Identity");
 

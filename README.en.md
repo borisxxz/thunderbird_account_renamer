@@ -79,9 +79,10 @@ Before installation, the script verifies the profile and mail paths, build ID, o
 
 ```powershell
 python -I -B test/thunderbird-imap.py C:\QA\128\core\thunderbird.exe C:\QA\153\core\thunderbird.exe C:\QA\162\core\thunderbird.exe
+python -I -B test/thunderbird-imap.py C:\QA\128\core\thunderbird.exe C:\QA\162\core\thunderbird.exe C:\QA\153\core\thunderbird.exe
 ```
 
-The [test script](test/thunderbird-imap.py) uses two disposable profiles on an isolated desktop. The server listens on a random port on `127.0.0.1`, has only empty folders and needs no mailbox credentials. Each client tests both local channel builds. The next client checks the results, wrapping back to the first. With a single executable, both profiles use the same version.
+The [test script](test/thunderbird-imap.py) uses two disposable profiles on an isolated desktop. The server listens on a random port on `127.0.0.1`, has only empty folders and needs no mailbox credentials. Each client tests both local channel builds. The next client checks the results, wrapping back to the first. With a single executable, both profiles use the same version. Swapping the last two paths in the second command covers the other three writer and reader pairs.
 
 1. The first profile changes its local account label with F2 and uses the context menu to rename `Project` to `Denied`. After the server refuses, the test checks the warning, text selection and keyboard dismissal.
 2. The second profile has no extension. It fetches the folder list and checks that the original name remains.
@@ -109,8 +110,8 @@ python -I -B test/thunderbird-update.py C:\QA\128\core\thunderbird.exe C:\QA\162
 python -I -B test/thunderbird-update.py --overlay C:\QA\128\core\thunderbird.exe C:\QA\162\core\thunderbird.exe
 ```
 
-- The first command permanently installs 0.0.6 in a temporary profile without mail accounts, enables automatic updates and waits for Thunderbird’s own timer to trigger the update to 0.0.7. During the check, the client allows HTTP requests only for the channel's feed, XPI and approved HTTPS redirects. The script logs the timer, download and installation times. After restart it checks the source, version, active state and SHA-256.
-- `--overlay` starts with each of the two published versions (0.0.6 and 0.0.7) and installs a local build from the same channel in an offline client. It rejects a change of channel and checks the original folder, rename interactions, installed bytes and test sender identity across restarts.
+- The first command permanently installs 0.0.7 in a temporary profile without mail accounts, enables automatic updates and waits for Thunderbird’s own timer to trigger the update to 0.0.8. During the check, the client allows HTTP requests only for the channel's feed, XPI and approved HTTPS redirects. The script logs the timer, download and installation times. After restart it checks the source, version, active state and SHA-256.
+- `--overlay` starts with each of the two published versions (0.0.7 and 0.0.8) and installs a local build from the same channel in an offline client. It rejects a change of channel and checks the original folder, rename interactions, installed bytes and test sender identity across restarts.
 
 The [test script](test/thunderbird-update.py) pins both versions and their SHA-256 digests for each channel. CNB builds its own archive. Its digest can differ from the `*-cnb.xpi` on GitHub even when the extracted files match. After each release, download and verify the files from the respective update links before changing the pins.
 
@@ -120,14 +121,17 @@ On January 1, 2027, isolated Windows x64 profiles covered Thunderbird 128.0 ESR 
 
 | Check | Passed |
 | --- | ---: |
-| Local 0.0.7 fresh install, interaction and restart (headless) | 6/6 |
-| Local 0.0.7 fresh install, interaction and restart (native windows on isolated desktops) | 6/6 |
-| Same-channel installs of local 0.0.7 over public 0.0.6 and 0.0.7, including restarts | 12/12 |
-| Public 0.0.7 fresh install, interaction and restart (native windows on isolated desktops) | 6/6 |
-| Public 0.0.6 to 0.0.7 same-channel file upgrade, interaction and restart (native windows on isolated desktops) | 6/6 |
-| First scheduled public update from 0.0.6 to 0.0.7 and restart | 6/6 |
+| Local 0.0.8 fresh install, interaction and restart (headless) | 6/6 |
+| Local 0.0.8 fresh install, interaction and restart (native windows on isolated desktops) | 6/6 |
+| Same-channel installs of local 0.0.8 over public 0.0.7 and 0.0.8, including restarts | 12/12 |
+| Public 0.0.8 fresh install, interaction and restart (native windows on isolated desktops) | 6/6 |
+| Public 0.0.7 to 0.0.8 same-channel file upgrade, interaction and restart (native windows on isolated desktops) | 6/6 |
+| First scheduled public update from 0.0.7 to 0.0.8 and restart | 6/6 |
+| Public 0.0.8 on a loopback IMAP server, including rejection, a Chinese folder name and refresh on a second client (six ordered pairs) | 12/12 |
 
-Interaction tests for 0.0.7 covered multiple selection, rapid switching, drafts, retrying a duplicate folder name, Chinese composition, repeated Enter, switching during a save and keyboard focus in a narrow window at 200% zoom.
+The table shows the completed runs. One earlier IMAP run on 153.9.0 failed during the F2 dialog check after restart. The account label had persisted. The full rerun and 10 more restarts with F2 and Esc passed.
+
+Interaction tests for 0.0.8 covered multiple selection, rapid switching, drafts, retrying a duplicate folder name, Chinese composition, repeated Enter, switching during a save and keyboard focus in a narrow window at 200% zoom.
 
 Version 0.0.7 sets [allowScriptsToClose](https://webextension-api.thunderbird.net/en/mv2/windows.html) explicitly so Escape, Cancel and Save close the popup on 128.0. The extension uses [extension.getViews](https://webextension-api.thunderbird.net/en/mv2/extension.html) to inspect the existing dialog and `windows.getAll` to check its ID after a failed focus or close. Offline tests also cover recovery from a failed close and safe retries after an unconfirmed write.
 
@@ -145,8 +149,9 @@ On Windows x64, [Thunderbird 153.9.0 ESR](https://github.com/borisxxz/thunderbir
 1. Choose a new version and leave the live CNB feed on the previous downloadable XPI while preparing it. Set `transition` in `test/update-channel.test.mjs` to the previous and new versions. Fast-forward main, verify identity, permissions, channel URLs and loading, then push only the matching `v<version>` tag for the tested GitHub main commit.
 2. GitHub validates both flavors before publishing the draft with all four attachments. Manual workflow runs only build and verify. Existing releases and tags are never overwritten.
 3. Only upstream version tag pushes run `sync-cnb`. If `CNB_TOKEN` is missing, the mirror job fails and the GitHub release stays published. Restore the secret and rerun only the failed job. The workflow fast-forwards CNB main and adds only this tag. It advances both copies of the feed after the CNB download matches the staged XPI contents. Review any divergence before continuing.
-4. If the feed reached GitHub alone, check both tag objects and branches. A job containing the recovery logic verifies the CNB package again. It reuses an existing feed commit only if it has the release commit as its sole parent and only the byte-for-byte verified feed changed. CNB must have the same tag object and point to the release or feed commit. This recovery path has passed offline tests. Recheck it during the next live release. Stop on later commits, divergence or mismatched packages and preserve existing tags.
+4. If the feed reached GitHub alone, check both tag objects and branches. A job containing the recovery logic verifies the CNB package again. It reuses an existing feed commit only if it has the release commit as its sole parent and only the byte-for-byte verified feed changed. CNB must have the same tag object and point to the release or feed commit. This recovery path passed offline tests. Normal releases have not exercised it. Stop on later commits, divergence or mismatched packages and preserve existing tags.
 5. For manual recovery when both sites still point to the release commit and no feed commit exists, push only the missing tag and wait for the CNB asset. Run `python test/release-check.py promote <path>` on the GitHub release’s `*-cnb.xpi`. Confirm only `updates-cnb.json` changed, then fast-forward both sites to the same feed commit. Check both feeds and XPI files in isolated profiles.
+6. Check the latest stable release, release notes and update feed on each site. CNB tracks its latest release separately from the feed. Before marking a release as latest on CNB, verify that it is the highest stable version and that its files and feed have passed the checks.
 
 ## Compatibility
 
