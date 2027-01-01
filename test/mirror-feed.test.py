@@ -68,31 +68,36 @@ def test(tmp):
         files.update([api["parent"]["script"], api["schema"]])
 
     files.update(["rename.html", "rename.js"])
+    for name in files:
+        path = seed / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(b"fixture")
 
-    def package(path, payload="fixture", omit=None, extra=None):
+    def package(path, payload="fixture", omit=None, extra=None, stale=None):
         with ZipFile(path, "w") as archive:
             archive.writestr("manifest.json", json.dumps(manifest))
             for name in sorted(files):
                 if name != omit:
-                    archive.writestr(name, payload)
+                    archive.writestr(name, "previous release" if name == stale else payload)
             if extra:
                 archive.writestr(extra, payload)
 
     # A pair of identical broken builds would otherwise pass channel comparison.
-    for reason, options in [
-        ("missing", {"omit": "rename.html"}),
-        ("missing", {"omit": "rename.js"}),
-        ("empty", {"payload": ""}),
-        ("unexpected", {"extra": "test/unplanned-fixture.txt"}),
+    for error, options in [
+        ("missing extension entry", {"omit": "rename.html"}),
+        ("missing extension entry", {"omit": "rename.js"}),
+        ("empty extension entry", {"payload": ""}),
+        ("unexpected extension entry", {"extra": "test/unplanned-fixture.txt"}),
+        ("background.js differs from source", {"stale": "background.js"}),
     ]:
         package(reference, **options)
         try:
             tool["verify"](reference.read_bytes(), "cnb")
         except ValueError as exc:
-            assert str(exc) == f"{reason} extension entry"
+            assert str(exc) == error
         else:
-            raise AssertionError(f"accepted a package with {reason} entries")
-        print("ok: reject", reason, options.get("omit") or options.get("extra") or "entries")
+            raise AssertionError(f"expected package rejection for {error}")
+        print("ok: reject", error, options.get("omit") or options.get("extra") or "")
 
     package(reference, "fixture")
     served = tmp / "served.xpi"

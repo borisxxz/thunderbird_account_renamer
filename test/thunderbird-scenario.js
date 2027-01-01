@@ -34,12 +34,17 @@ async function run() {
   check(identities[0].email === "qa@example.invalid" && identities[0].fullName === "QA Identity");
   if (options.step === "guard") return;
 
+  // The on-disk XPI alone cannot tell us which version Thunderbird activated.
+  mark("permanent install " + options.version);
+  const { AddonManager } = ChromeUtils.importESModule("resource://gre/modules/AddonManager.sys.mjs");
+  const addon = await AddonManager.getAddonByID(options.id);
+  check(addon?.isActive && !addon.temporarilyInstalled && addon.version === options.version);
+  mark("installed update channel");
+  check(addon.updateURL === options.feed);
+
   const root = server.rootFolder;
   if (options.upgrade) {
-    mark("permanent install and existing local folder");
-    const { AddonManager } = ChromeUtils.importESModule("resource://gre/modules/AddonManager.sys.mjs");
-    const addon = await AddonManager.getAddonByID(options.id);
-    check(addon?.isActive && !addon.temporarilyInstalled);
+    mark("existing local folder");
     if (options.step === "baseline") root.createSubfolder("原有目录", null);
     check(root.containsChildNamed("原有目录"));
     if (options.step === "baseline" || options.step === "baseline-loaded") return;
@@ -75,6 +80,8 @@ async function run() {
   mark("extension startup");
   const { ExtensionParent } = ChromeUtils.importESModule("resource://gre/modules/ExtensionParent.sys.mjs");
   const extension = await wait(() => ExtensionParent.GlobalManager.getExtension(options.id));
+  check(extension.manifest.version === options.version &&
+    extension.manifest.browser_specific_settings.gecko.update_url === options.feed);
   const bg = await wait(() => [...extension.views].find(v => v.viewType === "background")?.xulBrowser);
   if (options.step === "setup") {
     mark("prepare keyboard test");

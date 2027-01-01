@@ -3,7 +3,7 @@
 English | **[中文](./README.md)**
 
 ![Thunderbird](https://img.shields.io/badge/Thunderbird-128%2B-%230F8FFF?logo=thunderbird&logoColor=white)
-![Version](https://img.shields.io/badge/version-0.0.6-indigo)
+![Source version](https://img.shields.io/badge/source-0.0.7-indigo)
 ![License](https://img.shields.io/badge/license-MIT-green)
 
 > A Thunderbird add-on: press **F2** in the folder pane to rename an account's display name; right-click to rename folders or copy the account's email address.
@@ -22,22 +22,26 @@ Use the folder pane on the left of Thunderbird's main window. To use the context
 | Rename folder | Right-click the folder and choose **Rename folder** from the submenu. This item is hidden for system folders such as Inbox. |
 | Copy email address | Right-click the account or folder and choose **Copy email address** from the submenu. A notification confirms the copy. |
 
-**Enter** saves, **Esc** cancels; rebind the key under Add-ons → Manage Extension Shortcuts.
+In the text field, press **Enter** to save or **Esc** to cancel. To reassign F2, go to Add-ons → Manage Extension Shortcuts.
 
-The development dialog keeps the original name visible while editing. It explains which changes stay local and which may sync to the server. The Save button shows progress, and a failed write returns focus to the field. Esc also closes the window after a load error.
+**Changes in 0.0.7** include draft protection when switching targets, a fix for dialogs staying open on Thunderbird 128.0 and the option to edit and retry a duplicate folder name. The add-on ID, permissions and update channels are unchanged from 0.0.6. Check the release pages below for available downloads.
+
+The dialog keeps the original name visible while editing. It explains which changes stay local and which may sync to the server. The Save button shows progress, and a failed write returns focus to the field. Esc also closes the window after a load error.
+
+**Right-clicking a folder row just after F2** cancels a pending F2 request in the same window in 0.0.7. You can press F2 again after dismissing the menu. If the account dialog is already opening, it can close the menu. When the dialog identifies one eligible folder, the **Switch to folder** button shows its name. Click it or press Tab then Enter from the text field. Switching leaves both names unchanged. Check the dialog title and original name before saving. Typing, starting IME composition or leaving the window hides the button. If it is missing, right-click the folder again and choose **Rename folder**.
 
 ## Save checks
 
-Version 0.0.6 restores specific save errors. If another window changes the account name, the dialog asks you to reopen it and keeps your unsaved text.
+These checks apply to 0.0.7. On 0.0.6, save or cancel before switching targets.
 
 - Saving is disabled during loading and writing. Repeated clicks and Enter during IME composition do not submit another rename.
-- In development builds after 0.0.6, F2 reads the [folder pane selection](https://webextension-api.thunderbird.net/en/mv2/mailTabs.html#mail-tabs-get-selected-folders) and prompts you to select one item if several are selected. Rename and copy actions are hidden for multiple [context menu targets](https://webextension-api.thunderbird.net/en/mv2/menus.html). Right-clicking one folder outside the selection still targets that folder alone.
-- In development builds, F2 and the context menu share one dialog. When switching quickly, the extension briefly waits for the original name to load. You can switch directly before editing. During IME composition or saving, or if the dialog has edits or its state remains unknown, the extension keeps it open and prompts you to finish or cancel. Select the new target again afterwards. Late F2 results are ignored. On 0.0.6, save before switching targets.
-- In development builds, saving an untouched name preserves any surrounding spaces. Cancel discards your input. If Thunderbird did not confirm a write, check the current name first. To restore the original, reopen the target and enter its old name. The extension never writes back the old name automatically.
+- F2 reads the [folder pane selection](https://webextension-api.thunderbird.net/en/mv2/mailTabs.html#mail-tabs-get-selected-folders) and prompts you to select one item if several are selected. Rename and copy actions are hidden for multiple [context menu targets](https://webextension-api.thunderbird.net/en/mv2/menus.html). Right-clicking one folder outside the selection still targets that folder alone.
+- F2 and the context menu share one dialog. When switching quickly, the extension briefly waits for the original name to load. You can switch directly before editing. During IME composition or saving, or if the dialog has edits or its state remains unknown, the extension keeps it open and prompts you to finish or cancel. Select the new target again afterwards. Late F2 results are ignored.
+- Saving an untouched name preserves any surrounding spaces. Cancel discards your input. If Thunderbird did not confirm a write, check the current name first. To restore the original, reopen the target and enter its old name. The extension never writes back the old name automatically.
 - The parent API compares the original name, writes the display preference and reads it back. An error keeps the edited text. If another window changed the name, reopen the dialog.
 - Folder names are checked again before renaming. Folder changes can sync to the server. An account label is local.
-- The development version shows the original error for ordinary folder rename failures. For instance, if the chosen name already exists, you can edit it and retry. Version 0.0.6 may incorrectly report a protected system folder.
-- The development version checks for system folders when the dialog opens and again on save. If the folder becomes protected while you edit, the dialog keeps your text and blocks the rename. This guard is pending release after 0.0.6.
+- The dialog shows the original error for ordinary folder rename failures. For instance, if the chosen name already exists, you can edit it and retry. Version 0.0.6 may incorrectly report a protected system folder.
+- The extension checks for system folders when the dialog opens and again on save. If the folder becomes protected while you edit, the dialog keeps your text and blocks the rename.
 - In a separate Linux profile on Thunderbird 153.9.0 ESR, a Chinese account label survived a restart and the test sender identity stayed unchanged.
 
 ## Install & Dual-Channel Auto-Update
@@ -65,7 +69,7 @@ This runs the packaging checks and starts Thunderbird with a separate temporary 
 
 The default run is headless. To check focus changes between native windows and menus, add `--private-gui` after the script name. The automated test uses windows on the isolated desktop. Both modes check retrying F2 after menu dismissal and switching to a folder with the keyboard when the menu closes as the dialog opens. No manual input is needed.
 
-Before installation, the script verifies the profile and mail paths, build ID, offline status and synthetic local account. It checks notification API completion and message text for selection and switching errors. The operating system controls whether notifications appear on screen. After restarting it checks the installed XPI, Chinese names and test sender identity. It removes the temporary profiles and test desktops on exit.
+Before installation, the script verifies the profile and mail paths, build ID, offline status and synthetic local account. It checks notification API completion and message text for selection and switching errors. The operating system controls whether notifications appear on screen. It checks the active add-on version, update URL and XPI bytes after installation and restart. It also verifies the Chinese names and test sender identity after restart. It removes the temporary profiles and test desktops on exit.
 
 ### Physical keyboard and system IME checks
 
@@ -89,25 +93,32 @@ python -I -B test/thunderbird-update.py --overlay C:\QA\128\core\thunderbird.exe
 ```
 
 - The first command permanently installs 0.0.5 in a temporary profile without mail accounts, enables automatic updates and waits for Thunderbird's own timer. During the check, the client allows HTTP requests only for the channel's feed, XPI and approved HTTPS redirects. The script logs the timer, download and installation times. After restart it checks the source, version, active state and SHA-256.
-- `--overlay` starts with each published version (0.0.5 and 0.0.6) and installs the local build from the same channel over it in an offline client. It checks an existing local folder, rename interactions, installed bytes and the test sender identity across restarts.
+- `--overlay` starts with each published version (0.0.5 and 0.0.6) and installs a local build from the same channel in an offline client. It rejects a change of channel and checks the original folder, rename interactions, installed bytes and test sender identity across restarts.
 
 The [test script](test/thunderbird-update.py) pins both versions and their SHA-256 digests for each channel. Independently verify the published XPIs before updating the pins after a release.
 
 ### Verified coverage and remaining checks
 
-Thunderbird 128.0 ESR (Simplified Chinese) and 162.0 (English) on Windows x64 passed installation, interaction and restart checks with both local development builds. Coverage includes F2 immediately followed by a context click, multiple selection, drafts, cancel and reopen, recovery from a duplicate folder name, Chinese composition, repeated Enter, switching during a save and keyboard focus in a narrow window at 200% zoom. These builds keep the current version number. The fixes are pending release.
+On January 1, 2027, isolated Windows x64 profiles covered Thunderbird 128.0 ESR (Simplified Chinese), 153.9.0 ESR (English) and 162.0 (Simplified Chinese). Each client used both the GitHub and CNB channels.
 
-Development builds set [allowScriptsToClose](https://webextension-api.thunderbird.net/en/mv2/windows.html) explicitly so Escape, Cancel and Save close the popup on 128.0. The extension uses [extension.getViews](https://webextension-api.thunderbird.net/en/mv2/extension.html) to inspect the existing dialog and `windows.getAll` to check its ID after a failed focus or close. Offline tests also cover recovery from a failed close and safe retries after an unconfirmed write.
+| Check | Passed |
+| --- | ---: |
+| Local 0.0.7 fresh install, interaction and restart (headless) | 6/6 |
+| Local 0.0.7 fresh install, interaction and restart (native windows on isolated desktops) | 6/6 |
+| Same-channel file upgrades from 0.0.5 and 0.0.6 to local 0.0.7 and restart | 12/12 |
+| First scheduled public update from 0.0.5 to 0.0.6 and restart | 6/6 |
 
-On December 31, 2026, both clients passed scheduled 0.0.5 → 0.0.6 updates and restart checks on both channels (four cases). The test left the default 86,400-second interval unchanged and observed the first scheduled check in each new profile. It did not track the next day's check. All eight in-place installs of the development builds over the two published versions also passed.
+Interaction tests for 0.0.7 covered multiple selection, rapid switching, drafts, retrying a duplicate folder name, Chinese composition, repeated Enter, switching during a save and keyboard focus in a narrow window at 200% zoom.
 
-The release validator rejects missing or empty required files, including `rename.html` and `rename.js`, and unexpected files even when both builds have the same defect. Run `python3 test/mirror-feed.test.py` on Linux to repeat the offline checks.
+Version 0.0.7 sets [allowScriptsToClose](https://webextension-api.thunderbird.net/en/mv2/windows.html) explicitly so Escape, Cancel and Save close the popup on 128.0. The extension uses [extension.getViews](https://webextension-api.thunderbird.net/en/mv2/extension.html) to inspect the existing dialog and `windows.getAll` to check its ID after a failed focus or close. Offline tests also cover recovery from a failed close and safe retries after an unconfirmed write.
+
+The public update test left the default 86,400-second interval unchanged and observed the first scheduled check in each new profile. It did not track the next day’s check. Verify scheduled delivery of 0.0.7 separately after publication.
+
+The release validator compares the scripts, dialog, API definitions and icons in both packages against their source files. It rejects matching stale files across channels as well as missing, empty or unexpected files. Run `python3 test/mirror-feed.test.py` on Linux to repeat the offline checks.
 
 On Windows x64, [Thunderbird 153.9.0 ESR](https://github.com/borisxxz/thunderbird_account_doctor/actions/runs/52124615047) and [162.0](https://github.com/borisxxz/thunderbird_account_doctor/actions/runs/52124504966) passed fresh installation of 0.0.6, in-place file upgrades from 0.0.5 and restarts on both GitHub and CNB channels. A synthetic local account retained its Chinese label and sender identity after restart. The dialog kept unsaved input on a name conflict. To repeat the tests, select `target=renamer` in the [shared Account Doctor workflow](https://github.com/borisxxz/thunderbird_account_doctor/blob/main/test/windows/README.md).
 
-- **Keyboard and IME.** Manual checks with WeChat Input in isolated Windows profiles confirmed Chinese text entry on 128.0 and 162.0. On 162.0 they also covered Esc and Enter with the candidate list open, repeated Enter and folder renaming. Separate tests used Gecko events for account writes, rapid switching and draft protection.
-- **Right-clicking just after F2** in the same window cancels a pending selection lookup or queued F2 request in development builds. You can press F2 again as soon as you dismiss the menu. If Thunderbird has already started creating the account dialog, the menu can still close when the dialog takes focus.
-- **If the menu closes**, development builds offer a **Switch to folder** button showing the folder name when the right-click identifies one eligible folder. Click it or press Tab and then Enter from the text field. Switching leaves both names unchanged. Check the dialog title and current name before entering and saving a new name. The button disappears when you start typing, begin IME composition or leave the window. If it is missing, right-click the folder again and choose **Rename folder**.
+- **Keyboard and IME.** Manual checks of an earlier development build with WeChat Input in isolated Windows profiles confirmed Chinese text entry on 128.0 and 162.0. On 162.0 they also covered Esc and Enter with the candidate list open, repeated Enter and folder renaming. Separate tests used Gecko events for account writes, rapid switching and draft protection.
 - **Server folders.** In a dedicated IMAP test account, rename an empty test folder and verify the synced name in another client. Separately change the local account label and compare the sender name and address.
 
 ### Publishing and recovery
@@ -120,7 +131,7 @@ On Windows x64, [Thunderbird 153.9.0 ESR](https://github.com/borisxxz/thunderbir
 
 ## Compatibility
 
-Thunderbird 128+. The extension uses an [Experiment API](api/AccountManager/) to change an account's `incomingServer.prettyName`. Development builds also use it to detect right-button presses on folder rows in the main window. This event passes only the window ID to the background script and leaves the menu under Thunderbird's control. Publishing on ATN would require source review.
+Thunderbird 128+. The extension uses an [Experiment API](api/AccountManager/) to change an account's `incomingServer.prettyName`. Version 0.0.7 also uses it to detect right-button presses on folder rows in the main window. This event passes only the window ID to the background script and leaves the menu under Thunderbird's control. Publishing on ATN would require source review.
 
 ## License
 

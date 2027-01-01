@@ -50,7 +50,13 @@ def verify(data, channel):
         # Comparing flavors alone misses the same stray file in both builds.
         check(set(names) == required | {'manifest.json'}, 'unexpected extension entry')
         check(all(z.getinfo(name).file_size for name in required), 'empty extension entry')
-        return {name: hashlib.sha256(z.read(name)).hexdigest() for name in names if name != 'manifest.json'}
+        # Both channels could contain the same stale file with a new manifest.
+        files = {}
+        for name in sorted(required):
+            content = z.read(name)
+            check(content == (ROOT / name).read_bytes(), f'{name} differs from source')
+            files[name] = hashlib.sha256(content).hexdigest()
+        return files
 
 
 def asset(channel):
