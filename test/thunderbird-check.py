@@ -231,6 +231,15 @@ def package_identity(asset, addon_id):
     return manifest["version"], gecko["update_url"]
 
 
+def run_scenario(command, filename, options):
+    script = "\n".join((HERE / name).read_text(encoding="utf8") for name in ("thunderbird-ui.js", filename))
+    result = command("WebDriver:ExecuteAsyncScript", {
+        "script": script, "args": [options], "newSandbox": True,
+        "sandbox": "default", "filename": filename, "line": 1,
+    })
+    require(result["ok"], f"{options['step']} failed at {result['stage']}")
+
+
 def verify(exe, app, asset, addon_id, *, baseline=None, manual=False, private_gui=False):
     require(not (manual and baseline), "Manual checks require a fresh profile")
     require(not (manual and private_gui), "Manual and automated window checks are separate modes")
@@ -240,7 +249,6 @@ def verify(exe, app, asset, addon_id, *, baseline=None, manual=False, private_gu
         previous, old_feed = package_identity(baseline, addon_id)
         require(old_feed == feed, "Overlay would change the update channel")
     print(f"Thunderbird {app['Version']} ({app['BuildID']}) / {asset.name}", flush=True)
-    script = (HERE / "thunderbird-scenario.js").read_text(encoding="utf8")
     with client_workspace() as directory, test_desktop(directory.name) as desktop:
         profile = directory.resolve() / "profile"
         (profile / "Mail" / "Local Folders").mkdir(parents=True)
@@ -257,11 +265,7 @@ def verify(exe, app, asset, addon_id, *, baseline=None, manual=False, private_gu
             with session(exe, profile, desktop, private_gui=private_gui) as command:
                 def inspect(step):
                     active = previous if step in ("baseline", "baseline-loaded") else version
-                    result = command("WebDriver:ExecuteAsyncScript", {
-                        "script": script, "args": [dict(args, step=step, version=active)], "newSandbox": True,
-                        "sandbox": "default", "filename": "thunderbird-scenario.js", "line": 1,
-                    })
-                    require(result["ok"], f"{phase} failed at {result['stage']}")
+                    run_scenario(command, "thunderbird-scenario.js", dict(args, step=step, version=active))
 
                 inspect("guard")
                 if baseline and phase == "install":

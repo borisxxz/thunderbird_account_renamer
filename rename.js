@@ -13,10 +13,12 @@ const STRINGS = {
     saving: "Saving…",
     save: "Save",
     cancel: "Cancel",
+    close: "Close",
     emptyError: "Name must not be empty.",
     invalidTarget: "No valid target. Reopen the dialog.",
     changed: "The name changed elsewhere. Reopen the dialog.",
     unconfirmed: "Thunderbird did not confirm the new name. Verify the account and try again.",
+    folderUnconfirmed: "The rename may finish later. Check the folder name before retrying.",
     folderRenameError: "System folders cannot be renamed.",
   },
   "zh-CN": {
@@ -31,10 +33,12 @@ const STRINGS = {
     saving: "正在保存…",
     save: "保存",
     cancel: "取消",
+    close: "关闭",
     emptyError: "名称不能为空。",
     invalidTarget: "没有可重命名的对象，请重新打开窗口。",
     changed: "名称已在别处变更，请重新打开窗口后再改。",
     unconfirmed: "Thunderbird 未确认新名称，请核对账户后重试。",
+    folderUnconfirmed: "改名尚未确认，关窗后仍可能生效。请先核对文件夹名称再重试。",
     folderRenameError: "系统文件夹无法重命名。",
   }
 };
@@ -136,6 +140,20 @@ function focusAfterError() {
   input.scrollIntoView({ block: "nearest" });
 }
 
+// On IMAP rejection, folders.rename can keep waiting for a folderRenamed
+// event. Stop waiting without cancelling or repeating a possibly slow write.
+async function renameFolder(value) {
+  let timer;
+  try {
+    return await Promise.race([
+      messenger.folders.rename(ref, value),
+      new Promise(resolve => { timer = window.setTimeout(resolve, 10000); }),
+    ]);
+  } finally {
+    window.clearTimeout(timer);
+  }
+}
+
 async function save() {
   if (composing || saveBtn.disabled || initialName === undefined) return;
   const value = input.value.trim();
@@ -155,7 +173,18 @@ async function save() {
   try {
     if (kind === "folder") {
       if (await readFolderName() !== initialName) throw new Error(s("changed"));
-      await messenger.folders.rename(ref, value);
+      // The same old URI can match a later rename from another window.
+      const renamed = await renameFolder(value);
+      if (renamed?.name !== value) {
+        errorEl.textContent = s(renamed ? "changed" : "folderUnconfirmed");
+        saveBtn.hidden = true;
+        cancelBtn.textContent = s("close");
+        input.readOnly = true;
+        input.disabled = cancelBtn.disabled = false;
+        focusAfterError();
+        input.select();
+        return;
+      }
     } else {
       await messenger.AccountManager.renameAccount(ref, value, initialName);
     }

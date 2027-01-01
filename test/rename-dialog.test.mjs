@@ -6,7 +6,7 @@ import vm from 'node:vm';
 const source = fs.readFileSync(new URL('../rename.js', import.meta.url), 'utf8');
 const tick = () => new Promise(resolve => setImmediate(resolve));
 
-function dialog({ language = 'en', getAccount = async () => ({ name: 'Old' }), rename = async () => {},
+function dialog({ language = 'en', getAccount = async () => ({ name: 'Old' }), rename = async (id, name) => ({ name }),
   query = '?kind=account&ref=id-a', getFolder = async () => ({ name: 'Folder' }) } = {}) {
   const controls = {};
   for (const id of ['name-input', 'save', 'cancel', 'error', 'label', 'heading', 'scope', 'current-label',
@@ -19,7 +19,7 @@ function dialog({ language = 'en', getAccount = async () => ({ name: 'Old' }), r
   controls['switch-folder'].hidden = true;
   const calls = [];
   let closed = false;
-  const popup = { close() { closed = true; }, addEventListener(key, cb) { this[key] = cb; } };
+  const popup = { setTimeout, clearTimeout, close() { closed = true; }, addEventListener(key, cb) { this[key] = cb; } };
   const document = { documentElement: {}, getElementById(id) { return controls[id]; },
     addEventListener(key, cb) { this[key] = cb; } };
   vm.runInNewContext(source, {
@@ -238,6 +238,83 @@ test('folder targets are checked again and use only the folder API', async () =>
   assert.deepEqual(later.calls, [['folder-1', 'Archive']]);
 });
 
+test('a missing folder confirmation lets users copy and close without repeating an uncertain write', async () => {
+  for (const [language, lateSuccess] of [['en', true], ['zh-CN', false]]) {
+    let finish, expire;
+    const app = dialog({ language, query: '?kind=folder&ref=folder-1',
+      rename: () => new Promise((resolve, reject) => {
+        finish = () => lateSuccess ? resolve({ name: '待核对' }) : reject(new Error('late error'));
+      }) });
+    app.popup.setTimeout = (fn, ms) => { assert.equal(ms, 10000); expire = fn; };
+    await tick();
+    app.input.value = '待核对';
+    const saving = app.save.click();
+    await tick();
+    app.document.keydown({ key: 'Escape' });
+    assert.equal(app.closed(), false);
+    assert.equal(app.input.disabled, true);
+    expire();
+    await saving;
+    assert.equal(app.cancel.disabled, false);
+    assert.equal(app.cancel.textContent, language === 'en' ? 'Close' : '关闭');
+    assert.match(app.error.textContent, language === 'en' ? /Check the folder name/ : /核对文件夹/);
+    assert.equal(app.current.textContent, 'Folder');
+    assert.equal(app.input.value, '待核对');
+    assert.equal(app.input.readOnly, true);
+    assert.equal(app.input.disabled, false);
+    assert.equal(app.save.disabled, true);
+    assert.equal(app.save.hidden, true);
+    assert.equal(app.popup.beginRenameSwitch(), null);
+    app.input.keydown({ key: 'Enter' });
+    await app.save.click();
+    const message = app.error.textContent;
+    finish();
+    await tick();
+    assert.equal(app.closed(), false);
+    assert.equal(app.error.textContent, message);
+    assert.deepEqual(app.calls, [['folder-1', '待核对']]);
+    if (language === 'en') app.document.keydown({ key: 'Escape' });
+    else app.cancel.click();
+    assert.equal(app.closed(), true);
+  }
+});
+
+test('a later rename to another name cannot confirm our rejected request', async () => {
+  const app = dialog({ query: '?kind=folder&ref=folder-1', rename: async () => ({ name: 'Other' }) });
+  await tick();
+  app.input.value = 'Denied';
+  await app.save.click();
+  assert.equal(app.closed(), false);
+  assert.match(app.error.textContent, /changed elsewhere/);
+  assert.equal(app.input.value, 'Denied');
+  assert.equal(app.input.readOnly, true);
+  assert.equal(app.save.disabled, true);
+  app.cancel.click();
+  assert.equal(app.closed(), true);
+  assert.deepEqual(app.calls, [['folder-1', 'Denied']]);
+});
+
+test('folder success and explicit failure both clear the confirmation timer', async () => {
+  for (const success of [true, false]) {
+    const app = dialog({ query: '?kind=folder&ref=folder-1', rename: async (id, name) => {
+      if (!success) throw new Error('Denied');
+      return { name };
+    } });
+    let cleared;
+    app.popup.setTimeout = () => 42;
+    app.popup.clearTimeout = id => { cleared = id; };
+    await tick();
+    app.input.value = 'Draft';
+    await app.save.click();
+    assert.equal(cleared, 42);
+    assert.equal(app.closed(), success);
+    if (!success) {
+      assert.equal(app.error.textContent, 'Denied');
+      assert.equal(app.save.disabled, false);
+    }
+  }
+});
+
 test('a folder that becomes protected while the dialog is open cannot be renamed', async () => {
   for (const protectedState of [{ specialUse: ['sent'] }, { type: 'drafts' }, { isRoot: true }, { path: '/' }]) {
     const folder = { name: 'Projects', path: '/Projects', specialUse: [] };
@@ -265,11 +342,12 @@ test('a folder already protected when opened leaves the dialog disabled', async 
 test('a regular folder rename failure preserves the actual cause and allows retry', async () => {
   let failed = false;
   const message = 'Unable to rename folder: a folder with that name already exists.';
-  const app = dialog({ query: '?kind=folder&ref=folder-1', rename: async () => {
+  const app = dialog({ query: '?kind=folder&ref=folder-1', rename: async (id, name) => {
     if (!failed) {
       failed = true;
       throw new Error(message);
     }
+    return { name };
   } });
   await tick();
   app.input.value = 'Taken';

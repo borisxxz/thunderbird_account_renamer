@@ -44,6 +44,10 @@ These checks apply to 0.0.7. On 0.0.6, save or cancel before switching targets.
 - The extension checks for system folders when the dialog opens and again on save. If the folder becomes protected while you edit, the dialog keeps your text and blocks the rename.
 - In a separate Linux profile on Thunderbird 153.9.0 ESR, a Chinese account label survived a restart and the test sender identity stayed unchanged.
 
+**Unconfirmed IMAP renames.** Published version 0.0.7 can stay on “Saving…” even when the server rejects a rename. Check the folder list before retrying. Closing the window cannot recall a request already sent.
+
+The current source includes an unreleased fix. If Thunderbird takes more than 10 seconds to confirm a folder rename or returns a different name, the dialog selects your draft for copying and prevents another submission. Press Esc or choose Close to exit. If Thunderbird reports a specific error such as a duplicate name, you can still edit and retry in place.
+
 ## Install & Dual-Channel Auto-Update
 
 - **CNB channel (fast in China)**: Download `account_f2_renamer-*-cnb.xpi` from [CNB Releases](https://cnb.cool/boris007/thunderbird_account_renamer/-/releases) (or GitHub Releases) → Thunderbird `Tools → Add-ons and Themes` → gear → **Install Add-on From File…**.
@@ -70,6 +74,19 @@ This runs the packaging checks and starts Thunderbird with a separate temporary 
 The default run is headless. To check focus changes between native windows and menus, add `--private-gui` after the script name. The automated test uses windows on the isolated desktop. Both modes check retrying F2 after menu dismissal and switching to a folder with the keyboard when the menu closes as the dialog opens. No manual input is needed.
 
 Before installation, the script verifies the profile and mail paths, build ID, offline status and synthetic local account. It checks notification API completion and message text for selection and switching errors. The operating system controls whether notifications appear on screen. It checks the active add-on version, update URL and XPI bytes after installation and restart. It also verifies the Chinese names and test sender identity after restart. It removes the temporary profiles and test desktops on exit.
+
+### Local IMAP folder tests
+
+```powershell
+python -I -B test/thunderbird-imap.py C:\QA\128\core\thunderbird.exe C:\QA\153\core\thunderbird.exe C:\QA\162\core\thunderbird.exe
+```
+
+The [test script](test/thunderbird-imap.py) uses two disposable profiles on an isolated desktop. The server listens on a random port on `127.0.0.1`, has only empty folders and needs no mailbox credentials. Each client tests both local channel builds. The next client checks the results, wrapping back to the first. With a single executable, both profiles use the same version.
+
+1. The first profile changes its local account label with F2 and uses the context menu to rename `Project` to `Denied`. After the server refuses, the test checks the warning, text selection and keyboard dismissal.
+2. The second profile has no extension. It fetches the folder list and checks that the original name remains.
+3. The first profile restarts, verifies the local label and sender identity, and renames `Project` to `测试目录`. The server must receive exactly one rejected rename and one successful rename.
+4. The second profile restarts with the old name cached. After a fresh listing, the new name must appear, the old one must disappear and its local account label must stay unchanged.
 
 ### Physical keyboard and system IME checks
 
@@ -121,7 +138,7 @@ The release validator compares the scripts, dialog, API definitions and icons in
 On Windows x64, [Thunderbird 153.9.0 ESR](https://github.com/borisxxz/thunderbird_account_doctor/actions/runs/52124615047) and [162.0](https://github.com/borisxxz/thunderbird_account_doctor/actions/runs/52124504966) passed fresh installation of 0.0.6, in-place file upgrades from 0.0.5 and restarts on both GitHub and CNB channels. A synthetic local account retained its Chinese label and sender identity after restart. The dialog kept unsaved input on a name conflict. To repeat the tests, select `target=renamer` in the [shared Account Doctor workflow](https://github.com/borisxxz/thunderbird_account_doctor/blob/main/test/windows/README.md).
 
 - **Keyboard and IME.** Manual checks of an earlier development build with WeChat Input in isolated Windows profiles confirmed Chinese text entry on 128.0 and 162.0. On 162.0 they also covered Esc and Enter with the candidate list open, repeated Enter and folder renaming. Separate tests used Gecko events for account writes, rapid switching and draft protection.
-- **Server folders.** In a dedicated IMAP test account, rename an empty test folder and verify the synced name in another client. Separately change the local account label and compare the sender name and address.
+- **Server folders.** Loopback tests cover rejection, Chinese names and synchronization after restarting the second client. Provider permissions, authentication and real-time push across devices remain untested.
 
 ### Publishing and recovery
 
