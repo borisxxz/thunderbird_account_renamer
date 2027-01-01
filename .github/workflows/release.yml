@@ -21,7 +21,7 @@ jobs:
         run: node --test test/*.test.mjs
 
       - name: Package zip
-        run: npx --yes web-ext@8 build --overwrite-dest --ignore-files "test/" "README*.md" "LICENSE" ".cnb.yml" "updates-cnb.json" ".github/"
+        run: npx --yes web-ext@8 build --overwrite-dest --ignore-files "test/" "*.md" "LICENSE" ".cnb.yml" "updates-cnb.json" ".github/"
 
       - name: Check annotated tags and fast-forward protection offline
         run: |
@@ -50,7 +50,7 @@ jobs:
 
           sed -i "s|https://github.com/${REPO}/releases/latest/download/updates.json|https://cnb.cool/${CNB_REPO}/-/git/raw/main/updates-cnb.json|" ../manifest.json
           cd ..
-          npx --yes web-ext@8 build --overwrite-dest --ignore-files "test/" "README*.md" "LICENSE" ".cnb.yml" "updates-cnb.json" ".github/"
+          npx --yes web-ext@8 build --overwrite-dest --ignore-files "test/" "*.md" "LICENSE" ".cnb.yml" "updates-cnb.json" ".github/"
           cd web-ext-artifacts
           cp "$ZIP" "account_f2_renamer-${VER}-cnb.xpi"
           # Restore GitHub-flavored zip so GitHub Release's .zip keeps the GitHub update_url.
@@ -75,6 +75,12 @@ jobs:
 
       - name: Verify package identity, update feeds and ZIP contents
         run: python3 test/release-check.py inspect web-ext-artifacts
+
+      - name: Compare the same packages with an autocrlf checkout
+        run: |
+          checkout="$RUNNER_TEMP/renamer-autocrlf"
+          git -c core.autocrlf=true checkout-index --all --prefix="$checkout/"
+          python3 "$checkout/test/release-check.py" inspect web-ext-artifacts
 
       - name: Publish a complete GitHub release once
         if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')

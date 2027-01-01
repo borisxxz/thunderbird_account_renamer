@@ -36,8 +36,14 @@ test('both release recipes keep the expected update feed and filename', () => {
   assert.ok(github.includes('/releases/download/${TAG}/' + base + '-${VER}-github.xpi'));
   for (const recipe of [github, cnbRecipe]) {
     assert.ok(recipe.includes(base + '-${VER}-cnb.xpi'));
-    assert.ok(recipe.includes('"test/"'));
-    assert.ok(recipe.includes('"updates-cnb.json"'));
+    const builds = recipe.match(/web-ext@\d+ build\b.*/g);
+    assert.ok(builds?.length, 'missing web-ext build');
+    for (const build of builds) {
+      const ignore = build.split('--ignore-files')[1] ?? '';
+      for (const pattern of ['"test/"', '"*.md"', '"updates-cnb.json"']) {
+        assert.ok(ignore.includes(pattern), `missing ${pattern} exclusion in ${build}`);
+      }
+    }
   }
 });
 

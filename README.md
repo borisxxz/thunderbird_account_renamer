@@ -58,6 +58,8 @@ Thunderbird 的扩展 API 对账户名称是**只读**的，附加组件商店�
 
 ## 测试与发布
 
+首次开发或换电脑时，先读[项目交接](项目交接.md)。从 GitHub 或 CNB 克隆 `main` 后即可运行下面的检查。仓库用 [Git 属性](.gitattributes)统一文本换行符，无需修改全局 Git 配置。
+
 ```bash
 node --test test/*.test.mjs
 python test/package-check.py

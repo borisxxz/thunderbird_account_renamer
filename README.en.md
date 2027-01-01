@@ -56,6 +56,8 @@ If Thunderbird takes more than 10 seconds to confirm a folder rename or returns 
 
 ## Testing & Release
 
+For a new checkout, see the [development handoff (in Chinese)](项目交接.md). Clone `main` from GitHub or CNB and run the checks below. The repository sets LF line endings in [.gitattributes](.gitattributes) so you can keep your global Git settings.
+
 ```bash
 node --test test/*.test.mjs
 python test/package-check.py
