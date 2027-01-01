@@ -16,7 +16,7 @@ test('CNB advertises this release or its verified predecessor with matching iden
   assert.deepEqual(Object.keys(cnb.addons), [gecko.id]);
   // While publishing, the live feed must still advertise the previously verified XPI.
   const version = cnb.addons[gecko.id].updates[0].version;
-  const transition = ['0.0.6', '0.0.7'];
+  const transition = ['0.0.7', '0.0.8'];
   assert.ok(version === manifest.version ||
     (manifest.version === transition[1] && version === transition[0]));
   const link = 'https://cnb.cool/boris007/' + repo + '/-/releases/download/v' +

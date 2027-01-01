@@ -3,7 +3,7 @@
 English | **[中文](./README.md)**
 
 ![Thunderbird](https://img.shields.io/badge/Thunderbird-128%2B-%230F8FFF?logo=thunderbird&logoColor=white)
-![Source version](https://img.shields.io/badge/source-0.0.7-indigo)
+![Source version](https://img.shields.io/badge/source-0.0.8-indigo)
 ![License](https://img.shields.io/badge/license-MIT-green)
 
 > A Thunderbird add-on: press **F2** in the folder pane to rename an account's display name; right-click to rename folders or copy the account's email address.
@@ -24,15 +24,15 @@ Use the folder pane on the left of Thunderbird's main window. To use the context
 
 In the text field, press **Enter** to save or **Esc** to cancel. To reassign F2, go to Add-ons → Manage Extension Shortcuts.
 
-**Changes in 0.0.7** include draft protection when switching targets, a fix for dialogs staying open on Thunderbird 128.0 and the option to edit and retry a duplicate folder name. The add-on ID, permissions and update channels are unchanged from 0.0.6. For a manual upgrade, keep your current channel by choosing the [CNB build](https://cnb.cool/boris007/thunderbird_account_renamer/-/releases/tag/v0.0.7) or the [GitHub build](https://github.com/borisxxz/thunderbird_account_renamer/releases/tag/v0.0.7).
+**Version 0.0.8 fixes two folder rename issues.** The dialog could stay on “Saving…” after an IMAP server refused a rename. It could also mistake a different rename in another window for success. The extension now limits the wait and checks the name Thunderbird returns. The add-on ID, permissions and update channels are unchanged from 0.0.7. For a manual upgrade, keep your current channel by choosing the [CNB build](https://cnb.cool/boris007/thunderbird_account_renamer/-/releases/tag/v0.0.8) or the [GitHub build](https://github.com/borisxxz/thunderbird_account_renamer/releases/tag/v0.0.8).
 
 The dialog keeps the original name visible while editing. It explains which changes stay local and which may sync to the server. The Save button shows progress, and a failed write returns focus to the field. Esc also closes the window after a load error.
 
-**Right-clicking a folder row just after F2** cancels a pending F2 request in the same window in 0.0.7. You can press F2 again after dismissing the menu. If the account dialog is already opening, it can close the menu. When the dialog identifies one eligible folder, the **Switch to folder** button shows its name. Click it or press Tab then Enter from the text field. Switching leaves both names unchanged. Check the dialog title and original name before saving. Typing, starting IME composition or leaving the window hides the button. If it is missing, right-click the folder again and choose **Rename folder**.
+**Right-clicking a folder row just after F2** cancels a pending F2 request in the same window. You can press F2 again after dismissing the menu. If the account dialog is already opening, it can close the menu. When the dialog identifies one eligible folder, the **Switch to folder** button shows its name. Click it or press Tab then Enter from the text field. Switching leaves both names unchanged. Check the dialog title and original name before saving. Typing, starting IME composition or leaving the window hides the button. If it is missing, right-click the folder again and choose **Rename folder**.
 
 ## Save checks
 
-These checks apply to 0.0.7. On 0.0.6, save or cancel before switching targets.
+These checks apply to 0.0.8. On 0.0.6, save or cancel before switching targets.
 
 - Saving is disabled during loading and writing. Repeated clicks and Enter during IME composition do not submit another rename.
 - F2 reads the [folder pane selection](https://webextension-api.thunderbird.net/en/mv2/mailTabs.html#mail-tabs-get-selected-folders) and prompts you to select one item if several are selected. Rename and copy actions are hidden for multiple [context menu targets](https://webextension-api.thunderbird.net/en/mv2/menus.html). Right-clicking one folder outside the selection still targets that folder alone.
@@ -44,9 +44,9 @@ These checks apply to 0.0.7. On 0.0.6, save or cancel before switching targets.
 - The extension checks for system folders when the dialog opens and again on save. If the folder becomes protected while you edit, the dialog keeps your text and blocks the rename.
 - In a separate Linux profile on Thunderbird 153.9.0 ESR, a Chinese account label survived a restart and the test sender identity stayed unchanged.
 
-**Unconfirmed IMAP renames.** Published version 0.0.7 can stay on “Saving…” even when the server rejects a rename. Check the folder list before retrying. Closing the window cannot recall a request already sent.
+**Unconfirmed folder renames.** Refresh the folder list and check the actual name before retrying. Closing the dialog cannot recall a request already sent. The server may finish the rename later.
 
-The current source includes an unreleased fix. If Thunderbird takes more than 10 seconds to confirm a folder rename or returns a different name, the dialog selects your draft for copying and prevents another submission. Press Esc or choose Close to exit. If Thunderbird reports a specific error such as a duplicate name, you can still edit and retry in place.
+If Thunderbird takes more than 10 seconds to confirm a folder rename or returns a different name, version 0.0.8 selects your draft for copying and prevents another submission in that dialog. Press Esc or choose Close to exit. If Thunderbird reports a specific error such as a duplicate name, you can still edit and retry in place.
 
 ## Install & Dual-Channel Auto-Update
 

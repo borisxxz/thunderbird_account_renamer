@@ -149,19 +149,26 @@ async function controls(pane, row) {
   }
   async function renameFolder(name, { clickSubmenu = false } = {}) {
     await contextMenu(name);
-    const item = await wait(() => menu.querySelector('menuitem[id$="-_rename-folder"]'));
+    const findItem = () => menu.querySelector('menuitem[id$="-_rename-folder"]');
     if (!clickSubmenu) {
       // Keep the rapid switch test independent of submenu animation time.
+      const item = await wait(findItem);
       item.doCommand();
       menu.hidePopup();
       return;
     }
-    const submenu = item.parentElement;
-    const group = submenu.parentElement;
-    check(group.label === "Account F2 Renamer" && !group.hidden && !group.disabled);
-    check(!item.hidden && !item.disabled);
-    group.open = true;
-    await wait(() => submenu.state === "open" && item.getBoundingClientRect().width > 0);
+    // menus.refresh() can replace the entire group as its submenu opens.
+    // Resolve the live item on each poll, then send exactly one click.
+    const item = await wait(() => {
+      const current = findItem();
+      if (!current) return false;
+      const submenu = current.parentElement;
+      const group = submenu.parentElement;
+      check(group.label === "Account F2 Renamer" && !group.hidden && !group.disabled);
+      check(!current.hidden && !current.disabled);
+      if (submenu.state === "closed") group.open = true;
+      return submenu.state === "open" && current.getBoundingClientRect().width > 0 && current;
+    });
     events.synthesizeMouseAtCenter(item, {}, pane);
     await wait(() => menu.state === "closed");
   }
